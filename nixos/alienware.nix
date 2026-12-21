@@ -16,7 +16,7 @@
 # fwupd: firmware updates from LVFS (BIOS/EC if Dell publishes them, NVMe,
 # docks...) and BIOS settings through dell-wmi-sysman:
 #   fwupdmgr get-updates       fwupdmgr get-bios-settings
-{ pkgs, lib, ... }:
+{ config, pkgs, lib, ... }:
 
 let
   alienwarectl = pkgs.buildGoModule rec {
@@ -60,6 +60,11 @@ in
   services.udev.packages = [ alienwarectl ];
   systemd.packages = [ alienwarectl ];
   systemd.services.alienwarectl.wantedBy = [ "multi-user.target" ];
+  # GPU power telemetry: the daemon looks up nvidia-smi on its PATH. It reads
+  # the dGPU's runtime_status first and skips nvidia-smi while it's suspended,
+  # so this doesn't keep the RTX awake on battery.
+  systemd.services.alienwarectl.path = lib.optional (config.hardware.nvidia.package ? bin)
+    config.hardware.nvidia.package.bin;
 
   services.fwupd.enable = true;
 }

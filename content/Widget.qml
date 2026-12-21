@@ -47,6 +47,19 @@ Item {
             .filter(c => /^[0-9a-f]{6}$/.test(c));
         return list.length > 0 ? list : ["ffffff", "ff0000", "00ff66", "0066ff", "8000ff", "00ffff"];
     }
+    // GPU power from alienwarectl (nvidia-smi); it skips nvidia-smi while the
+    // dGPU is runtime-suspended and reports asleep instead.
+    readonly property string gpuText: {
+        const g = root.svc ? root.svc.gpu : null;
+        if (!g)
+            return "";
+        if (g.asleep)
+            return "GPU asleep";
+        if (!g.available || typeof g.draw !== "number")
+            return "";
+        const lim = typeof g.limit === "number" ? " / " + Math.round(g.limit) + "W" : "";
+        return "GPU " + Math.round(g.draw) + "W" + lim;
+    }
     readonly property string accentHex: Theme.accent.toString().slice(1, 7)
 
     implicitWidth: root.cw
@@ -232,9 +245,17 @@ Item {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: root.gpuText !== ""
+                    text: root.gpuText
+                    color: Theme.bright
+                    font.family: Theme.mono
+                    font.pixelSize: 10 * root.s
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: root.svc && root.svc.power.available
                     text: root.svc && root.svc.power.constraints
-                        ? root.svc.power.constraints.map(c => c.watts + "W").join(" · ") : ""
+                        ? "CPU " + root.svc.power.constraints.map(c => c.watts + "W").join(" · ") : ""
                     color: Theme.dim
                     font.family: Theme.mono
                     font.pixelSize: 10 * root.s

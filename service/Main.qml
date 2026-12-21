@@ -35,6 +35,7 @@ Item {
     readonly property var profile: svc.ok && svc.status.profile ? svc.status.profile : ({ current: "", choices: [] })
     readonly property var turbo: svc.ok && svc.status.turbo ? svc.status.turbo : ({ available: false, enabled: false })
     readonly property var power: svc.ok && svc.status.power ? svc.status.power : ({ available: false, constraints: [] })
+    readonly property var gpu: svc.ok && svc.status.gpu ? svc.status.gpu : ({ available: false, asleep: false })
     readonly property int cpuMhz: svc.ok && svc.status.cpu && svc.status.cpu.mhz ? svc.status.cpu.mhz : 0
     readonly property bool rgbReady: svc.rgb !== null && svc.rgb.ok === true
     readonly property var rgbRegions: svc.rgbReady && svc.rgb.regions ? svc.rgb.regions : []
