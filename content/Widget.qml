@@ -57,7 +57,8 @@ Item {
             return "GPU asleep";
         if (!g.available || typeof g.draw !== "number")
             return "";
-        const lim = typeof g.limit === "number" ? " / " + Math.round(g.limit) + "W" : "";
+        const lim = typeof g.limit === "number" ? " / " + Math.round(g.limit) + "W"
+            : (typeof g.maxLimit === "number" ? " / " + Math.round(g.maxLimit) + "W max" : "");
         return "GPU " + Math.round(g.draw) + "W" + lim;
     }
     readonly property string accentHex: Theme.accent.toString().slice(1, 7)
@@ -169,7 +170,7 @@ Item {
             Readout {
                 label: "Fans"
                 value: root.svc && root.svc.fans.length > 0
-                    ? root.svc.fans.map(f => f.rpm).join(" / ") : "–"
+                    ? root.svc.fans.map(f => f.rpm >= 1000 ? (f.rpm / 1000).toFixed(1) + "k" : String(f.rpm)).join(" / ") : "–"
             }
             Readout { label: "Clock"; value: root.svc && root.svc.cpuMhz > 0 ? (root.svc.cpuMhz / 1000).toFixed(1) + "G" : "–" }
         }
@@ -204,13 +205,15 @@ Item {
             Head { label: "Fan boost" }
             Repeater {
                 model: root.svc ? root.svc.fans : []
-                delegate: Row {
+                delegate: Flow {
                     id: fanRow
                     required property var modelData
+                    width: root.cw
                     spacing: 6 * root.s
                     Text {
                         width: 44 * root.s
-                        anchors.verticalCenter: parent.verticalCenter
+                        height: 26 * root.s
+                        verticalAlignment: Text.AlignVCenter
                         text: fanRow.modelData.id.toUpperCase()
                         color: Theme.dim
                         font.family: Theme.mono
@@ -235,7 +238,8 @@ Item {
             width: root.cw
             spacing: 6 * root.s
             Head { label: "Power" }
-            Row {
+            Flow {
+                width: root.cw
                 spacing: 6 * root.s
                 Chip {
                     visible: root.svc && root.svc.turbo.available
@@ -244,7 +248,8 @@ Item {
                     onClicked: root.svc.setTurbo(!root.svc.turbo.enabled)
                 }
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
                     visible: root.gpuText !== ""
                     text: root.gpuText
                     color: Theme.bright
@@ -252,7 +257,8 @@ Item {
                     font.pixelSize: 10 * root.s
                 }
                 Text {
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
                     visible: root.svc && root.svc.power.available
                     text: root.svc && root.svc.power.constraints
                         ? "CPU " + root.svc.power.constraints.map(c => c.watts + "W").join(" · ") : ""
@@ -290,11 +296,13 @@ Item {
                     onClicked: root.svc.lightOff()
                 }
             }
-            Row {
+            Flow {
+                width: root.cw
                 spacing: 6 * root.s
                 Text {
                     width: 44 * root.s
-                    anchors.verticalCenter: parent.verticalCenter
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
                     text: "BRIGHT"
                     color: Theme.dim
                     font.family: Theme.mono
