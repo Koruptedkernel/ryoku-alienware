@@ -33,6 +33,21 @@ let
     vendorHash = "sha256-7tiSwNhq6e4LEh4lUkfh2i4tEdWWL6TxQpYYwYKsfog=";
     ldflags = [ "-s" "-w" ];
 
+    # m18 R2 per-key keyboard: Darfon 0d62:aab1, same AlienFX APIv5 interface
+    # (vendor page 0xff89, 64-byte feature report 0xcc) as the x15 R2's
+    # 0d62:babc that upstream supports. Fall back to it when babc is absent.
+    # The wire key map is upstream's x15 one; per-key positions on the m18
+    # still need mapping with `alienwarectl kbd identify <idx>`.
+    postPatch = ''
+      substituteInPlace helper/internal/kbd/discover.go \
+        --replace-fail 'info, err := findDevice(DefaultVendorID, DefaultProductID)
+	if err != nil {' 'info, err := findDevice(DefaultVendorID, DefaultProductID)
+	if err != nil {
+		info, err = findDevice(DefaultVendorID, 0xaab1)
+	}
+	if err != nil {'
+    '';
+
     postInstall = ''
       cd "$src/packaging"
       install -Dm644 systemd/alienwarectl.service $out/lib/systemd/system/alienwarectl.service
