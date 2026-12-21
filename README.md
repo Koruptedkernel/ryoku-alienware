@@ -30,3 +30,19 @@ NixOS: a module packaging omarchy-alienware; on Arch: `omarchy-alienware-bin`).
 
 Settings (Ryoku Settings > Apps > Add-ons): refresh interval, show power,
 lighting colour list.
+
+## Repository layout
+
+- Plugin (repo root): `manifest.json`, `service/`, `content/`, `assets/`.
+  Install or update from a checkout:
+  `ryoku plugin remove alienware; ryoku plugin add <dir> --yes`, then place it
+  with `ryoku-plugins-place alienware host sidebarCard`,
+  `... sidebarCard Plugins 10 Alienware mode_fan`, `... enabled true`
+  (removing drops the placement).
+- `nixos/alienware.nix`: the NixOS module that builds `alienwarectl` v0.3.7
+  from source and installs its systemd unit, D-Bus policy, polkit rules and udev
+  rule, plus `services.fwupd`. On Alienware18-Ryoku the live copy is
+  `/etc/nixos/modules/alienware.nix` (ryoku-nixos repo); keep the two in step.
+
+Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
+on NixOS, Orpheus bar style.
