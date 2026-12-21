@@ -2,8 +2,8 @@
   "id": "alienware",
   "name": "Alienware",
   "version": "0.1.0",
-  "author": "Koruptedkernel \u003c65252089+Koruptedkernel@users.noreply.github.com\u003e",
-  "description": "Alienware is a Ryoku shell plugin.",
+  "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
+  "description": "Alienware thermal modes, fan boost, turbo and chassis lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
   "official": false,
   "hosts": [
@@ -16,29 +16,51 @@
   "files": [],
   "capabilities": {
     "densities": [
-      "compact"
+      "full"
     ]
   },
   "defaults": {
     "host": "sidebarCard",
     "label": "Alienware",
+    "glyph": "mode_fan",
     "sidebar": {
       "order": 10,
       "side": "left",
-      "tab": "Plugins"
+      "tab": "Plugins",
+      "glyph": "mode_fan",
+      "label": "Alienware"
     }
   },
   "dependencies": {
-    "commands": []
+    "commands": [
+      "alienwarectl"
+    ]
   },
   "metadata": {
     "settings": [
       {
-        "key": "showCount",
+        "key": "poll",
+        "type": "int",
+        "label": "Refresh seconds while open",
+        "group": "Alienware",
+        "default": 3,
+        "min": 1,
+        "max": 30
+      },
+      {
+        "key": "showPower",
         "type": "toggle",
-        "label": "Show the tick count",
+        "label": "Show turbo and power limits",
         "group": "Alienware",
         "default": true
+      },
+      {
+        "key": "colors",
+        "type": "text",
+        "label": "Lighting colours (hex, comma separated)",
+        "group": "Alienware",
+        "default": "ffffff, ff0000, 00ff66, 0066ff, 8000ff, 00ffff",
+        "placeholder": "ffffff, ff0000, 00ff66"
       }
     ]
   }

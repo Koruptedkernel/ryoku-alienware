@@ -1,56 +1,32 @@
 # Alienware
 
-A Ryoku shell plugin (`alienware`) scaffolded for the `sidebarCard` host. The working
-demo is a counter that ticks once a second; edit it into your own plugin.
+A Quick settings card (Quick settings > Extensions) for Alienware laptops,
+driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
 
-## What it does
+- **Readout:** CPU/GPU temperature, fan RPM, CPU clock.
+- **Thermal mode:** every platform profile the firmware offers (cool, quiet,
+  balanced, balanced-performance, performance, custom).
+- **Fan boost:** Auto / Low / Mid / High / Max per fan (`alienwarectl boost`).
+- **Power:** Intel turbo on/off, the current RAPL power limits (read only).
+- **Lighting:** all AW-ELC regions (power button, logo, light ring) to the
+  theme accent or a preset colour, brightness, off.
 
-- **Service** (`service/Main.qml`): the logic, no UI. Holds the live state the
-  view reads through `pluginApi.mainInstance`.
-- **Widget** (`content/Widget.qml`): the one view every host mounts.
-- **Panel** (`content/Panel.qml`): present only in a `--bar` scaffold; the bar
-  opens it beneath the glyph.
+## What it runs, reads and writes
 
-Ryoku ships four hosts: `topbarGlyph`, `desktopWidget`, `framePopout`, and
-`sidebarCard`. A sidebar card still uses `content/Widget.qml` plus
-`service/Main.qml`; it does not have a separate sidebar entry point. Its root
-`Item` exposes `s`, `open`, `reveal`, `tabActive`, `pluginApi`, and
-`requestClose()`. Ryoku owns its `width`, and the item reports only its
-`implicitHeight`.
+- Runs only `alienwarectl` (listed in `dependencies.commands`), with argv
+  arrays: `status` (every few seconds, only while the card is open),
+  `rgb status` (once), and on an explicit click `profile`, `boost`, `turbo`,
+  `rgb set-all`, `rgb brightness`, `rgb off`.
+- Actions run one at a time: the AW-ELC controller wedges if two processes open
+  it at once. Don't drive the lighting from OpenRGB at the same time.
+- Privileges: none in the plugin. `alienwarectl`'s own root daemon applies
+  changes and checks polkit (the active local session is allowed).
+- Reads nothing else, writes no files, no network.
 
-## What it reads and writes
+## Needs
 
-The demo reads nothing off the machine and writes nothing. When you add real
-behaviour, keep to the rules in `AGENTS.md`: read settings through
-`pluginApi.pluginSettings` behind a default, write them only through
-`pluginApi.saveSetting(key, value)`, and write files only under
-`pluginApi.stateDir`. Every external command belongs in `bin/` or in
-`dependencies.commands`; every host you contact belongs in
-`capabilities.network`; a privileged action runs only through `pkexec` listed in
-`capabilities.privileged`.
+`alienwarectl` installed with its daemon, D-Bus, polkit and udev files (on
+NixOS: a module packaging omarchy-alienware; on Arch: `omarchy-alienware-bin`).
 
-## Settings
-
-| key       | type   | default | description         |
-| --------- | ------ | ------- | ------------------- |
-| showCount | toggle | true    | Show the tick count |
-
-## Preview
-
-Capture a real screenshot of the widget and save it as
-`assets/preview-widget.png`, then list it under `files` in `manifest.json`. The
-store shows it in the catalogue.
-
-## Build, check, install
-
-```
-ryoku plugin validate .
-ryoku plugin add . --yes
-```
-
-Enable and place it under **Ryoku Settings > Apps > Add-ons**. A bar plugin can instead
-use `ryoku plugin add . --bar --yes` to enable it on the current bar immediately.
-
-## Author
-
-Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>: this plugin is community-made (`official` is false).
+Settings (Ryoku Settings > Apps > Add-ons): refresh interval, show power,
+lighting colour list.

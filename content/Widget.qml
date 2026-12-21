@@ -1,68 +1,304 @@
 pragma ComponentBehavior: Bound
+
 import QtQuick
+import Ryoku.PluginKit
 import Ryoku.PluginKit.Singletons
 
-// content/Widget.qml is the one view every host mounts (on the bar, this is the
-// glyph). It reads live state from the service through pluginApi.mainInstance.
-// The sidebar host sets open, reveal, tabActive, width, s and pluginApi; other
-// hosts set active, density and widthBudget as well. Read host values, never
-// assign them.
+// Quick settings > Extensions card for alienwarectl. Every change is an
+// explicit click; state comes from the shared service.
 Item {
     id: root
 
+    // Host-set (sidebarCard and the generic hosts). Read, never assign.
     property var pluginApi
     property var screen
     property bool active: false
-    property string density: "glyph"
+    property string density: "full"
     property real s: 1
     property real widthBudget: 0
     property bool open: false
     property real reveal: 0
     property bool tabActive: false
+    property bool compact: false
+    property real viewportHeight: 0
     signal requestClose()
 
-    readonly property var service: pluginApi ? pluginApi.mainInstance : null
-    readonly property int count: service ? service.count : 0
+    readonly property var svc: pluginApi ? pluginApi.mainInstance : null
+    readonly property var cfg: pluginApi ? pluginApi.pluginSettings : null
+    readonly property real cw: root.width > 0 ? root.width : (root.widthBudget > 0 ? root.widthBudget : 340 * root.s)
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: Math.max(row.implicitHeight, 18 * root.s)
+    // Poll only while the card can be seen.
+    readonly property bool live: (root.open || root.active) && root.svc !== null
+    property bool reported: false
+    function report(on) {
+        if (!root.svc || root.reported === on)
+            return;
+        root.reported = on;
+        root.svc.setActive(on);
+    }
+    onLiveChanged: root.report(root.live)
+    Component.onCompleted: root.report(root.live)
+    Component.onDestruction: root.report(false)
 
-    Row {
-        id: row
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: 6 * root.s
+    readonly property bool showPower: root.cfg && typeof root.cfg.showPower === "boolean" ? root.cfg.showPower : true
+    readonly property var presetColors: {
+        const raw = root.cfg && typeof root.cfg.colors === "string" ? root.cfg.colors : "";
+        const list = raw.split(/[\s,]+/).map(c => c.replace("#", "").toLowerCase())
+            .filter(c => /^[0-9a-f]{6}$/.test(c));
+        return list.length > 0 ? list : ["ffffff", "ff0000", "00ff66", "0066ff", "8000ff", "00ffff"];
+    }
+    readonly property string accentHex: Theme.accent.toString().slice(1, 7)
 
-        // The plugin's mark. Tint it with the themed accent so it follows the
-        // active palette (Theme resolves colour from the system scheme).
+    implicitWidth: root.cw
+    implicitHeight: body.implicitHeight
+
+    // ---- small parts ----
+    component Chip: Rectangle {
+        id: chip
+        property string text: ""
+        property bool selected: false
+        property bool allowed: true
+        property color swatch: "transparent"
+        property bool isSwatch: false
+        signal clicked()
+
+        implicitHeight: 26 * root.s
+        implicitWidth: chip.isSwatch ? 26 * root.s : chipLabel.implicitWidth + 16 * root.s
+        radius: Theme.radius
+        color: chip.isSwatch ? chip.swatch : (chip.selected ? Theme.bright : (hover.containsMouse ? Theme.sheen : "transparent"))
+        border.width: chip.selected && chip.isSwatch ? 2 * root.s : Theme.border2
+        border.color: chip.selected && chip.isSwatch ? Theme.bright : (hover.containsMouse ? Theme.lineStrong : Theme.hair)
+        opacity: chip.allowed ? 1 : 0.4
+
         Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: "\u25C6"
-            color: (root.active || root.open) ? Theme.accent : Theme.dim
-            font.family: Theme.mono
-            font.pixelSize: 13 * root.s
-        }
-
-        // The label beside the mark, elided to the width the host allows.
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.count
-            color: Theme.bright
+            id: chipLabel
+            visible: !chip.isSwatch
+            anchors.centerIn: parent
+            text: chip.text
+            color: chip.selected ? Theme.cardBot : Theme.bright
             font.family: Theme.font
-            font.pixelSize: 13 * root.s
-            elide: Text.ElideRight
-            width: root.widthBudget > 0 ? Math.min(implicitWidth, root.widthBudget) : implicitWidth
+            font.pixelSize: 11 * root.s
+        }
+        MouseArea {
+            id: hover
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: chip.allowed
+            cursorShape: Qt.PointingHandCursor
+            onClicked: chip.clicked()
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        onClicked: {
-            if (!root.pluginApi)
-                return;
-            if (root.open)
-                root.requestClose();
-            else if (root.pluginApi.togglePanel)
-                root.pluginApi.togglePanel();
+    component Readout: Column {
+        id: ro
+        property string label: ""
+        property string value: ""
+        spacing: 2 * root.s
+        width: (root.cw - 3 * 8 * root.s) / 4
+        Text {
+            text: ro.label
+            color: Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: 9 * root.s
+            font.capitalization: Font.AllUppercase
+            elide: Text.ElideRight
+            width: parent.width
+        }
+        Text {
+            text: ro.value
+            color: Theme.bright
+            font.family: Theme.font
+            font.pixelSize: 15 * root.s
+            elide: Text.ElideRight
+            width: parent.width
+        }
+    }
+
+    component Head: MicroLabel {
+        s: root.s
+    }
+
+    function pct(fan) {
+        return fan && fan.max > 0 ? Math.round(100 * fan.rpm / fan.max) : 0;
+    }
+    function profileLabel(name) {
+        const map = { "cool": "Cool", "quiet": "Quiet", "balanced": "Balanced",
+            "balanced-performance": "Bal+Perf", "performance": "Perf", "custom": "Custom" };
+        return map[name] || name;
+    }
+    readonly property var boostSteps: [
+        { label: "Auto", value: 0 }, { label: "Low", value: 64 }, { label: "Mid", value: 128 },
+        { label: "High", value: 192 }, { label: "Max", value: 255 }
+    ]
+
+    Column {
+        id: body
+        width: root.cw
+        spacing: 12 * root.s
+
+        // ---- not available ----
+        Text {
+            visible: root.svc !== null && !root.svc.ok
+            width: root.cw
+            wrapMode: Text.WordWrap
+            text: root.svc && root.svc.error !== "" ? root.svc.error : "Reading alienwarectl…"
+            color: Theme.dim
+            font.family: Theme.font
+            font.pixelSize: 12 * root.s
+        }
+
+        // ---- readout ----
+        Row {
+            visible: root.svc !== null && root.svc.ok
+            spacing: 8 * root.s
+            Readout { label: "CPU"; value: root.svc && root.svc.temps.cpu !== undefined ? root.svc.temps.cpu + "°" : "–" }
+            Readout { label: "GPU"; value: root.svc && root.svc.temps.gpu !== undefined ? root.svc.temps.gpu + "°" : "–" }
+            Readout {
+                label: "Fans"
+                value: root.svc && root.svc.fans.length > 0
+                    ? root.svc.fans.map(f => f.rpm).join(" / ") : "–"
+            }
+            Readout { label: "Clock"; value: root.svc && root.svc.cpuMhz > 0 ? (root.svc.cpuMhz / 1000).toFixed(1) + "G" : "–" }
+        }
+
+        // ---- thermal profile ----
+        Column {
+            visible: root.svc !== null && root.svc.ok
+            width: root.cw
+            spacing: 6 * root.s
+            Head { label: "Thermal mode" }
+            Flow {
+                width: root.cw
+                spacing: 6 * root.s
+                Repeater {
+                    model: root.svc ? root.svc.profile.choices || [] : []
+                    delegate: Chip {
+                        required property string modelData
+                        text: root.profileLabel(modelData)
+                        selected: root.svc.profile.current === modelData
+                        allowed: root.svc.profile.writable !== false
+                        onClicked: root.svc.setProfile(modelData)
+                    }
+                }
+            }
+        }
+
+        // ---- fans ----
+        Column {
+            visible: root.svc !== null && root.svc.ok && root.svc.fans.length > 0
+            width: root.cw
+            spacing: 6 * root.s
+            Head { label: "Fan boost" }
+            Repeater {
+                model: root.svc ? root.svc.fans : []
+                delegate: Row {
+                    id: fanRow
+                    required property var modelData
+                    spacing: 6 * root.s
+                    Text {
+                        width: 44 * root.s
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: fanRow.modelData.id.toUpperCase()
+                        color: Theme.dim
+                        font.family: Theme.mono
+                        font.pixelSize: 10 * root.s
+                    }
+                    Repeater {
+                        model: root.boostSteps
+                        delegate: Chip {
+                            required property var modelData
+                            text: modelData.label
+                            selected: (fanRow.modelData.boost || 0) === modelData.value
+                            onClicked: root.svc.setBoost(fanRow.modelData.id, modelData.value)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- power ----
+        Column {
+            visible: root.showPower && root.svc !== null && root.svc.ok
+            width: root.cw
+            spacing: 6 * root.s
+            Head { label: "Power" }
+            Row {
+                spacing: 6 * root.s
+                Chip {
+                    visible: root.svc && root.svc.turbo.available
+                    text: root.svc && root.svc.turbo.enabled ? "Turbo on" : "Turbo off"
+                    selected: root.svc ? root.svc.turbo.enabled : false
+                    onClicked: root.svc.setTurbo(!root.svc.turbo.enabled)
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.svc && root.svc.power.available
+                    text: root.svc && root.svc.power.constraints
+                        ? root.svc.power.constraints.map(c => c.watts + "W").join(" · ") : ""
+                    color: Theme.dim
+                    font.family: Theme.mono
+                    font.pixelSize: 10 * root.s
+                }
+            }
+        }
+
+        // ---- lighting ----
+        Column {
+            visible: root.svc !== null && root.svc.rgbReady
+            width: root.cw
+            spacing: 6 * root.s
+            Head { label: "Lighting" }
+            Flow {
+                width: root.cw
+                spacing: 6 * root.s
+                Chip {
+                    text: "Theme"
+                    onClicked: root.svc.lightAll(root.accentHex)
+                }
+                Repeater {
+                    model: root.presetColors
+                    delegate: Chip {
+                        required property string modelData
+                        isSwatch: true
+                        swatch: "#" + modelData
+                        onClicked: root.svc.lightAll(modelData)
+                    }
+                }
+                Chip {
+                    text: "Off"
+                    onClicked: root.svc.lightOff()
+                }
+            }
+            Row {
+                spacing: 6 * root.s
+                Text {
+                    width: 44 * root.s
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "BRIGHT"
+                    color: Theme.dim
+                    font.family: Theme.mono
+                    font.pixelSize: 10 * root.s
+                }
+                Repeater {
+                    model: [25, 50, 75, 100]
+                    delegate: Chip {
+                        required property int modelData
+                        text: modelData + "%"
+                        onClicked: root.svc.lightBrightness(modelData)
+                    }
+                }
+            }
+        }
+
+        // ---- footer ----
+        Text {
+            visible: root.svc !== null && (root.svc.lastAction !== "" || (root.svc.ok && root.svc.error !== ""))
+            width: root.cw
+            elide: Text.ElideRight
+            text: root.svc ? (root.svc.error !== "" ? root.svc.error : "✓ " + root.svc.lastAction) : ""
+            color: root.svc && root.svc.error !== "" ? Theme.accent : Theme.dim
+            font.family: Theme.mono
+            font.pixelSize: 10 * root.s
         }
     }
 }
