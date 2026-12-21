@@ -41,8 +41,13 @@ lighting colour list.
   (removing drops the placement).
 - `nixos/alienware.nix`: the NixOS module that builds `alienwarectl` v0.3.7
   from source and installs its systemd unit, D-Bus policy, polkit rules and udev
-  rule, plus `services.fwupd`. On Alienware18-Ryoku the live copy is
-  `/etc/nixos/modules/alienware.nix` (ryoku-nixos repo); keep the two in step.
+  rule, plus `services.fwupd`. Import it from this flake:
+
+  ```nix
+  inputs.ryoku-alienware.url = "github:Koruptedkernel/ryoku-alienware";
+  # in your nixosSystem modules:
+  inputs.ryoku-alienware.nixosModules.default
+  ```
 
 Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
 on NixOS, Orpheus bar style.

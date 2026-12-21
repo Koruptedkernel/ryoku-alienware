@@ -1,11 +1,11 @@
-# Alienware/Dell controls for the m18 R2 (2026-12-21).
+# Alienware/Dell controls (tested on an Alienware m18 R2, 2026-12-21).
 #
 # alienwarectl (github.com/chr0nzz/omarchy-alienware, MIT): the helper behind
-# Omarchy's `omarchy-alienware-bin` (installed on this laptop's Omarchy disk).
+# Omarchy's `omarchy-alienware-bin` package on Arch.
 # A root daemon on the system bus (org.xyzlab.Alienware1) for thermal profiles,
 # fan boost/curves, power and AW-ELC keyboard/chassis lighting; the person at
 # the laptop may use it without a password (polkit allow_active), anyone else
-# needs admin. Upstream tests the x15 R2 (AW-ELC 187c:0550); this laptop's
+# needs admin. Upstream tests the x15 R2 (AW-ELC 187c:0550); the m18 R2's
 # controller is 187c:0551, which the code and udev rule list as an alternate.
 # Fans/profiles use the kernel's alienware_wmi + dell_smm hwmon. Only the
 # Omarchy bar widget is left out (Ryoku's Orpheus bar can't host it).
