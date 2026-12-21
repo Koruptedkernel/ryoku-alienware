@@ -7,7 +7,8 @@ import Quickshell.Io
 // (github.com/chr0nzz/omarchy-alienware), whose root daemon owns the sysfs
 // writes and checks polkit; this plugin never escalates.
 //
-// - `status` is polled only while a view says it is visible (setActive).
+// - `status` is polled while this service exists: the Quick settings host
+//   loads it with the panel and unloads it on close, so nothing runs hidden.
 // - Actions run one at a time through a queue: the AW-ELC lighting controller
 //   wedges if two processes open it at once, and each `rgb` verb opens it.
 Item {
@@ -38,15 +39,15 @@ Item {
     readonly property bool rgbReady: svc.rgb !== null && svc.rgb.ok === true
     readonly property var rgbRegions: svc.rgbReady && svc.rgb.regions ? svc.rgb.regions : []
 
-    // Views report visibility; polling stops when nothing is showing.
-    property int viewers: 0
+    // Kept for views that report visibility; polling no longer depends on it.
     function setActive(on) {
-        svc.viewers = Math.max(0, svc.viewers + (on ? 1 : -1));
-        if (svc.viewers > 0) {
+        if (on)
             svc.refresh();
-            if (svc.rgb === null)
-                svc.run(["alienwarectl", "rgb", "status"], "");
-        }
+    }
+
+    Component.onCompleted: {
+        svc.refresh();
+        svc.run(["alienwarectl", "rgb", "status"], "");
     }
 
     function parse(text) {
@@ -92,6 +93,8 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 const d = svc.parse(this.text);
+                if (d === null)
+                    console.warn("alienware: unreadable status:", this.text.slice(0, 200));
                 svc.status = d;
                 svc.error = d === null ? "alienwarectl gave no status"
                     : (d.ok === true ? "" : (d.error || "alienwarectl error"));
@@ -124,7 +127,7 @@ Item {
 
     Timer {
         interval: svc.pollSeconds * 1000
-        running: svc.viewers > 0
+        running: true
         repeat: true
         onTriggered: svc.refresh()
     }
