@@ -1,7 +1,7 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.2.1",
+  "version": "0.3.1",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
   "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
@@ -85,6 +85,36 @@
             "label": "Keyboard only"
           }
         ]
+      },
+      {
+        "key": "highlightColor",
+        "type": "text",
+        "label": "Keyboard highlight colour (hex; empty = theme accent)",
+        "group": "Alienware",
+        "default": "",
+        "placeholder": "ff0000"
+      },
+      {
+        "key": "hlWasd",
+        "type": "toggle",
+        "label": "Highlight WASD",
+        "group": "Alienware",
+        "default": false
+      },
+      {
+        "key": "hlNumpad",
+        "type": "toggle",
+        "label": "Highlight numpad (m18 R2)",
+        "group": "Alienware",
+        "default": false
+      },
+      {
+        "key": "kbdBase",
+        "type": "text",
+        "label": "Keyboard base colour (set by the card)",
+        "group": "Alienware",
+        "default": "",
+        "placeholder": "00ffff"
       }
     ]
   }

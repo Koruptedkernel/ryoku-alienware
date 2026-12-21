@@ -298,7 +298,7 @@ Item {
                 spacing: 6 * root.s
                 Chip {
                     text: "Theme"
-                    onClicked: root.svc.paint(root.lightTarget, root.accentHex)
+                    onClicked: root.svc.paint(root.lightTarget, root.accentHex, root.accentHex)
                 }
                 Repeater {
                     model: root.presetColors
@@ -306,12 +306,37 @@ Item {
                         required property string modelData
                         isSwatch: true
                         swatch: "#" + modelData
-                        onClicked: root.svc.paint(root.lightTarget, modelData)
+                        onClicked: root.svc.paint(root.lightTarget, modelData, root.accentHex)
                     }
                 }
                 Chip {
                     text: "Off"
-                    onClicked: root.svc.blank(root.lightTarget)
+                    onClicked: root.svc.blank(root.lightTarget, root.accentHex)
+                }
+            }
+            Flow {
+                visible: root.svc && root.svc.kbdReady && root.lightTarget !== "chassis"
+                width: root.cw
+                spacing: 6 * root.s
+                Text {
+                    width: 44 * root.s
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
+                    text: "KEYS"
+                    color: Theme.dim
+                    font.family: Theme.mono
+                    font.pixelSize: 9 * root.s
+                }
+                Chip {
+                    text: "WASD"
+                    selected: root.svc ? root.svc.hlWasd : false
+                    onClicked: root.svc.setZone("wasd", !root.svc.hlWasd, root.accentHex)
+                }
+                Chip {
+                    visible: root.svc ? root.svc.hasNumpad : false
+                    text: "Numpad"
+                    selected: root.svc ? root.svc.hlNumpad : false
+                    onClicked: root.svc.setZone("numpad", !root.svc.hlNumpad, root.accentHex)
                 }
             }
             Flow {

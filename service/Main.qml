@@ -99,18 +99,97 @@ Item {
     function kbdAll(hex) { svc.run(["alienwarectl", "kbd", "set-all", hex.replace("#", "")], "Keyboard " + hex); }
     function kbdOff() { svc.run(["alienwarectl", "kbd", "off"], "Keyboard off"); }
 
+    // ---- keyboard zones ----
+    // Wire indices: WASD is the same on the x15 R2 and the m18 R2; the numpad
+    // is m18 R2 only (docs/KEYMAP-m18r2.txt; + and Enter carry two leds).
+    readonly property var zoneKeys: ({
+        wasd: [43, 62, 63, 64],
+        numpad: [36, 37, 38, 39, 56, 57, 58, 59, 79, 76, 77, 78, 96, 97, 98, 99, 119, 117, 118]
+    })
+    readonly property bool hasNumpad: svc.model.indexOf("m18") >= 0
+    function setting(key, fallback) {
+        const v = svc.settings ? svc.settings[key] : undefined;
+        return v === undefined || v === null ? fallback : v;
+    }
+    function hexOk(v) { return typeof v === "string" && /^[0-9a-fA-F]{6}$/.test(v.replace("#", "")); }
+    readonly property string kbdBase: svc.hexOk(svc.setting("kbdBase", "")) ? svc.setting("kbdBase", "").replace("#", "").toLowerCase() : ""
+    readonly property bool hlWasd: svc.setting("hlWasd", false) === true
+    readonly property bool hlNumpad: svc.setting("hlNumpad", false) === true
+    function save(key, value) {
+        if (svc.pluginApi && svc.pluginApi.saveSetting)
+            svc.pluginApi.saveSetting(key, value);
+    }
+    // accent: the theme accent hex, from the view (the service has no Theme).
+    function highlightFor(base, accent) {
+        const custom = svc.setting("highlightColor", "");
+        if (svc.hexOk(custom))
+            return custom.replace("#", "").toLowerCase();
+        // The accent unless it's too close to the base to read; then the first
+        // clearly contrasting fallback.
+        const a = (accent || "ffffff").replace("#", "").toLowerCase();
+        const candidates = [a, "ffffff", "ff0000", "ff00ff", "ffff00"];
+        for (let i = 0; i < candidates.length; i++)
+            if (svc.colourDistance(candidates[i], base) >= 220)
+                return candidates[i];
+        return "ffffff";
+    }
+    function colourDistance(x, y) {
+        let d = 0;
+        for (let i = 0; i < 6; i += 2) {
+            const c = parseInt(x.substr(i, 2), 16) - parseInt(y.substr(i, 2), 16);
+            d += c * c;
+        }
+        return Math.sqrt(d);
+    }
+    // Paint the keyboard: base everywhere, highlighted zones on top.
+    function kbdApply(base, wasd, numpad, accent) {
+        const zones = [];
+        if (wasd)
+            zones.push("wasd");
+        if (numpad && svc.hasNumpad)
+            zones.push("numpad");
+        if (zones.length === 0) {
+            if (base === "000000")
+                svc.kbdOff();
+            else
+                svc.kbdAll(base);
+            return;
+        }
+        const hl = svc.highlightFor(base, accent);
+        const lit = {};
+        for (let z = 0; z < zones.length; z++)
+            for (let k = 0; k < svc.zoneKeys[zones[z]].length; k++)
+                lit[svc.zoneKeys[zones[z]][k]] = true;
+        const pairs = [];
+        for (let i = 0; i <= 135; i++)
+            pairs.push(i + "=" + (lit[i] ? hl : base));
+        svc.run(["alienwarectl", "kbd", "set-map", pairs.join(",")],
+            "Keyboard " + base + " + " + zones.join("/") + " " + hl);
+    }
+    function kbdPaint(hex, accent) {
+        const base = hex.replace("#", "").toLowerCase();
+        svc.save("kbdBase", base);
+        svc.kbdApply(base, svc.hlWasd, svc.hlNumpad, accent);
+    }
+    function setZone(zone, on, accent) {
+        const wasd = zone === "wasd" ? on : svc.hlWasd;
+        const numpad = zone === "numpad" ? on : svc.hlNumpad;
+        svc.save(zone === "wasd" ? "hlWasd" : "hlNumpad", on);
+        svc.kbdApply(svc.kbdBase !== "" ? svc.kbdBase : "000000", wasd, numpad, accent);
+    }
+
     // target: "all" | "chassis" | "keys"
-    function paint(target, hex) {
+    function paint(target, hex, accent) {
         if (target !== "keys" && svc.rgbReady)
             svc.lightAll(hex);
         if (target !== "chassis" && svc.kbdReady)
-            svc.kbdAll(hex);
+            svc.kbdPaint(hex, accent);
     }
-    function blank(target) {
+    function blank(target, accent) {
         if (target !== "keys" && svc.rgbReady)
             svc.lightOff();
         if (target !== "chassis" && svc.kbdReady)
-            svc.kbdOff();
+            svc.kbdPaint("000000", accent);
     }
 
     Process {
