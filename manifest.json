@@ -1,9 +1,9 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.1.6",
+  "version": "0.2.1",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
-  "description": "Alienware thermal modes, fan boost, turbo and chassis lighting through alienwarectl, in Quick settings.",
+  "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
   "official": false,
   "hosts": [
@@ -14,7 +14,8 @@
     "content": "content/Widget.qml"
   },
   "files": [
-    "assets/preview-widget.png"
+    "assets/preview-widget.png",
+    "docs/KEYMAP-m18r2.txt"
   ],
   "capabilities": {
     "densities": [
@@ -63,6 +64,27 @@
         "group": "Alienware",
         "default": "ffffff, ff0000, 00ff66, 0066ff, 8000ff, 00ffff",
         "placeholder": "ffffff, ff0000, 00ff66"
+      },
+      {
+        "key": "lightTarget",
+        "type": "choice",
+        "label": "Lighting buttons apply to",
+        "group": "Alienware",
+        "default": "all",
+        "options": [
+          {
+            "value": "all",
+            "label": "Chassis + keyboard"
+          },
+          {
+            "value": "chassis",
+            "label": "Chassis only"
+          },
+          {
+            "value": "keys",
+            "label": "Keyboard only"
+          }
+        ]
       }
     ]
   }

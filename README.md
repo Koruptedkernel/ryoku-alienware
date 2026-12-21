@@ -8,15 +8,21 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
   balanced, balanced-performance, performance, custom).
 - **Fan boost:** Auto / Low / Mid / High / Max per fan (`alienwarectl boost`).
 - **Power:** Intel turbo on/off, the current RAPL power limits (read only).
-- **Lighting:** all AW-ELC regions (power button, logo, light ring) to the
-  theme accent or a preset colour, brightness, off.
+- **Lighting:** the chassis (AW-ELC: power button, logo, light ring) and the
+  per-key keyboard, together or separately (All / Chassis / Keys): theme
+  accent, preset colours, off; chassis brightness.
+- **Keyboards:** upstream supports the x15 R2 (Darfon 0d62:babc). The NixOS
+  module here adds the m18 R2 (0d62:aab1, same protocol); its key map is in
+  `docs/KEYMAP-m18r2.txt`.
 
 ## What it runs, reads and writes
 
 - Runs only `alienwarectl` (listed in `dependencies.commands`), with argv
   arrays: `status` (every few seconds, only while the card is open),
-  `rgb status` (once), and on an explicit click `profile`, `boost`, `turbo`,
-  `rgb set-all`, `rgb brightness`, `rgb off`.
+  `rgb status` and `kbd status` (once), and on an explicit click `profile`,
+  `boost`, `turbo`, `rgb set-all`, `rgb brightness`, `rgb off`,
+  `kbd set-all`, `kbd off`. Keyboard writes go through alienwarectl's root
+  daemon (polkit `set-keyboard`); the plugin never opens the keyboard itself.
 - Actions run one at a time: the AW-ELC controller wedges if two processes open
   it at once. Don't drive the lighting from OpenRGB at the same time.
 - Privileges: none in the plugin. `alienwarectl`'s own root daemon applies

@@ -26,7 +26,7 @@ Item {
     property var rgb: null
     property string error: ""
     property string lastAction: ""
-    property bool busy: actor.running
+    property bool busy: svc.running
 
     readonly property bool ok: svc.status !== null && svc.status.ok === true
     readonly property string model: svc.ok ? (svc.status.model || "") : ""
@@ -39,6 +39,8 @@ Item {
     readonly property int cpuMhz: svc.ok && svc.status.cpu && svc.status.cpu.mhz ? svc.status.cpu.mhz : 0
     readonly property bool rgbReady: svc.rgb !== null && svc.rgb.ok === true
     readonly property var rgbRegions: svc.rgbReady && svc.rgb.regions ? svc.rgb.regions : []
+    property var kbd: null
+    readonly property bool kbdReady: svc.kbd !== null && svc.kbd.ok === true && svc.kbd.present === true
 
     // Kept for views that report visibility; polling no longer depends on it.
     function setActive(on) {
@@ -49,6 +51,7 @@ Item {
     Component.onCompleted: {
         svc.refresh();
         svc.run(["alienwarectl", "rgb", "status"], "");
+        svc.run(["alienwarectl", "kbd", "status"], "");
     }
 
     function parse(text) {
@@ -70,12 +73,18 @@ Item {
         svc.queue = svc.queue.concat([{ argv: argv, label: label }]);
         svc.pump();
     }
+    property bool running: false
     function pump() {
-        if (actor.running || svc.queue.length === 0)
+        if (svc.running || svc.queue.length === 0)
             return;
         const next = svc.queue[0];
         svc.queue = svc.queue.slice(1);
+        svc.running = true;
         actor.label = next.label;
+        actor.verb = next.argv.length > 2 ? next.argv[1] + " " + next.argv[2] : "";
+        actor.output = "";
+        actor.streamDone = false;
+        actor.exitedDone = false;
         actor.command = next.argv;
         actor.running = true;
     }
@@ -87,6 +96,22 @@ Item {
     function lightRegion(region, hex) { svc.run(["alienwarectl", "rgb", "set", region, hex.replace("#", "")], region + " " + hex); }
     function lightBrightness(pct) { svc.run(["alienwarectl", "rgb", "brightness", String(pct)], "Brightness " + pct + "%"); }
     function lightOff() { svc.run(["alienwarectl", "rgb", "off"], "Lights off"); }
+    function kbdAll(hex) { svc.run(["alienwarectl", "kbd", "set-all", hex.replace("#", "")], "Keyboard " + hex); }
+    function kbdOff() { svc.run(["alienwarectl", "kbd", "off"], "Keyboard off"); }
+
+    // target: "all" | "chassis" | "keys"
+    function paint(target, hex) {
+        if (target !== "keys" && svc.rgbReady)
+            svc.lightAll(hex);
+        if (target !== "chassis" && svc.kbdReady)
+            svc.kbdAll(hex);
+    }
+    function blank(target) {
+        if (target !== "keys" && svc.rgbReady)
+            svc.lightOff();
+        if (target !== "chassis" && svc.kbdReady)
+            svc.kbdOff();
+    }
 
     Process {
         id: poller
@@ -105,22 +130,42 @@ Item {
 
     Process {
         id: actor
+        // The job this run belongs to, fixed at launch; the next job starts
+        // only after this one's output is handled AND the process has exited,
+        // so a late stream can never be filed under the following command.
         property string label: ""
+        property string verb: ""
+        property bool streamDone: false
+        property bool exitedDone: false
+        property string output: ""
         stdout: StdioCollector {
             onStreamFinished: {
-                const d = svc.parse(this.text);
-                const verb = actor.command.length > 2 ? actor.command[1] + " " + actor.command[2] : "";
-                if (verb === "rgb status") {
-                    svc.rgb = d;
-                } else if (d && d.ok === false) {
-                    svc.error = d.error || "alienwarectl error";
-                } else if (actor.label !== "") {
-                    svc.error = "";
-                    svc.lastAction = actor.label;
-                }
+                actor.output = this.text;
+                actor.streamDone = true;
+                actor.settle();
             }
         }
         onExited: {
+            actor.exitedDone = true;
+            actor.settle();
+        }
+        function settle() {
+            if (!actor.streamDone || !actor.exitedDone)
+                return;
+            actor.streamDone = false;
+            actor.exitedDone = false;
+            const d = svc.parse(actor.output);
+            if (actor.verb === "rgb status") {
+                svc.rgb = d;
+            } else if (actor.verb === "kbd status") {
+                svc.kbd = d;
+            } else if (d && d.ok === false) {
+                svc.error = d.error || "alienwarectl error";
+            } else if (actor.label !== "") {
+                svc.error = "";
+                svc.lastAction = actor.label;
+            }
+            svc.running = false;
             svc.refresh();
             svc.pump();
         }

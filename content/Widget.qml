@@ -61,6 +61,10 @@ Item {
             : (typeof g.maxLimit === "number" ? " / " + Math.round(g.maxLimit) + "W max" : "");
         return "GPU " + Math.round(g.draw) + "W" + lim;
     }
+    readonly property string lightTarget: {
+        const v = root.cfg ? root.cfg.lightTarget : undefined;
+        return (v === "chassis" || v === "keys") ? v : "all";
+    }
     readonly property string accentHex: Theme.accent.toString().slice(1, 7)
 
     implicitWidth: root.cw
@@ -271,16 +275,30 @@ Item {
 
         // ---- lighting ----
         Column {
-            visible: root.svc !== null && root.svc.rgbReady
+            visible: root.svc !== null && (root.svc.rgbReady || root.svc.kbdReady)
             width: root.cw
             spacing: 6 * root.s
             Head { label: "Lighting" }
+            Flow {
+                visible: root.svc && root.svc.rgbReady && root.svc.kbdReady
+                width: root.cw
+                spacing: 6 * root.s
+                Repeater {
+                    model: [{ id: "all", label: "All" }, { id: "chassis", label: "Chassis" }, { id: "keys", label: "Keys" }]
+                    delegate: Chip {
+                        required property var modelData
+                        text: modelData.label
+                        selected: root.lightTarget === modelData.id
+                        onClicked: if (root.pluginApi) root.pluginApi.saveSetting("lightTarget", modelData.id)
+                    }
+                }
+            }
             Flow {
                 width: root.cw
                 spacing: 6 * root.s
                 Chip {
                     text: "Theme"
-                    onClicked: root.svc.lightAll(root.accentHex)
+                    onClicked: root.svc.paint(root.lightTarget, root.accentHex)
                 }
                 Repeater {
                     model: root.presetColors
@@ -288,25 +306,26 @@ Item {
                         required property string modelData
                         isSwatch: true
                         swatch: "#" + modelData
-                        onClicked: root.svc.lightAll(modelData)
+                        onClicked: root.svc.paint(root.lightTarget, modelData)
                     }
                 }
                 Chip {
                     text: "Off"
-                    onClicked: root.svc.lightOff()
+                    onClicked: root.svc.blank(root.lightTarget)
                 }
             }
             Flow {
+                visible: root.svc && root.svc.rgbReady && root.lightTarget !== "keys"
                 width: root.cw
                 spacing: 6 * root.s
                 Text {
                     width: 44 * root.s
                     height: 26 * root.s
                     verticalAlignment: Text.AlignVCenter
-                    text: "BRIGHT"
+                    text: "CHASSIS"
                     color: Theme.dim
                     font.family: Theme.mono
-                    font.pixelSize: 10 * root.s
+                    font.pixelSize: 9 * root.s
                 }
                 Repeater {
                     model: [25, 50, 75, 100]
