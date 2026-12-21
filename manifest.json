@@ -1,0 +1,45 @@
+{
+  "id": "alienware",
+  "name": "Alienware",
+  "version": "0.1.0",
+  "author": "Koruptedkernel \u003c65252089+Koruptedkernel@users.noreply.github.com\u003e",
+  "description": "Alienware is a Ryoku shell plugin.",
+  "license": "MIT",
+  "official": false,
+  "hosts": [
+    "sidebarCard"
+  ],
+  "entryPoints": {
+    "main": "service/Main.qml",
+    "content": "content/Widget.qml"
+  },
+  "files": [],
+  "capabilities": {
+    "densities": [
+      "compact"
+    ]
+  },
+  "defaults": {
+    "host": "sidebarCard",
+    "label": "Alienware",
+    "sidebar": {
+      "order": 10,
+      "side": "left",
+      "tab": "Plugins"
+    }
+  },
+  "dependencies": {
+    "commands": []
+  },
+  "metadata": {
+    "settings": [
+      {
+        "key": "showCount",
+        "type": "toggle",
+        "label": "Show the tick count",
+        "group": "Alienware",
+        "default": true
+      }
+    ]
+  }
+}
