@@ -397,10 +397,10 @@ Item {
                 width: root.cw
                 spacing: 6 * root.s
                 Text {
-                    width: 44 * root.s
+                    width: 64 * root.s
                     height: 26 * root.s
                     verticalAlignment: Text.AlignVCenter
-                    text: "CHASSIS"
+                    text: "BRIGHTNESS"
                     color: Theme.dim
                     font.family: Theme.mono
                     font.pixelSize: 9 * root.s
