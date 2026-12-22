@@ -1,0 +1,280 @@
+diff --git a/helper/internal/cli/cli.go b/helper/internal/cli/cli.go
+index 4f18b25..990588b 100644
+--- a/helper/internal/cli/cli.go
++++ b/helper/internal/cli/cli.go
+@@ -52,6 +52,8 @@ const Usage = `alienwarectl <verb> [args]
+   kbd set-all <RRGGBB>              light every key
+   kbd identify <idx>                light one key white and blank the rest
+   kbd off                           blank every key
++  kbd effect <name> <tempo> [c1 [c2]] firmware effect: none, breathing, wave, dual-wave,
++                                    pulse, mixed-pulse, night-rider, laser (or a type 0-255)
+   reset-fans                        write boost 0 straight to sysfs
+   version                           print the binary version
+ `
+@@ -507,7 +509,7 @@ func runRGBReset(env Env) int {
+ 
+ func runKbd(env Env, c *client.Client, args []string) int {
+ 	if len(args) == 0 {
+-		return emitError(env.Stdout, badRequest("kbd takes status, set-map, set-all, identify or off"))
++		return emitError(env.Stdout, badRequest("kbd takes status, set-map, set-all, identify, off or effect"))
+ 	}
+ 	switch args[0] {
+ 	case "status":
+@@ -520,6 +522,8 @@ func runKbd(env Env, c *client.Client, args []string) int {
+ 		return runKbdIdentify(env, c, args[1:])
+ 	case "off":
+ 		return runKbdOff(env, c)
++	case "effect":
++		return runKbdEffect(env, c, args[1:])
+ 	}
+ 	return emitError(env.Stdout, badRequest("unknown kbd verb %q", args[0]))
+ }
+@@ -630,6 +634,21 @@ func runKbdIdentify(env Env, c *client.Client, args []string) int {
+ 	}{true, idx, identifyKeyColor})
+ }
+ 
++func runKbdEffect(env Env, c *client.Client, args []string) int {
++	if len(args) < 2 || len(args) > 4 {
++		return emitError(env.Stdout, badRequest("kbd effect takes <effect> <tempo 0-255> [RRGGBB [RRGGBB]], for example kbd effect breathing 128 00ffff"))
++	}
++	if err := c.SetKeyboardEffect(strings.Join(args, ",")); err != nil {
++		return emitError(env.Stdout, err)
++	}
++	return emitOK(env.Stdout, struct {
++		OK     bool     `json:"ok"`
++		Effect string   `json:"effect"`
++		Tempo  string   `json:"tempo"`
++		Colors []string `json:"colors"`
++	}{true, args[0], args[1], args[2:]})
++}
++
+ func runKbdOff(env Env, c *client.Client) int {
+ 	if err := c.KeyboardOff(); err != nil {
+ 		return emitError(env.Stdout, err)
+diff --git a/helper/internal/client/client.go b/helper/internal/client/client.go
+index 2042e73..e938578 100644
+--- a/helper/internal/client/client.go
++++ b/helper/internal/client/client.go
+@@ -142,6 +142,10 @@ func (c *Client) SetKeyboardAll(color string) error {
+ 	return MapDBusError(c.call("SetKeyboardAll", color).Store())
+ }
+ 
++func (c *Client) SetKeyboardEffect(payload string) error {
++	return MapDBusError(c.call("SetKeyboardEffect", payload).Store())
++}
++
+ func (c *Client) KeyboardOff() error {
+ 	return MapDBusError(c.call("KeyboardOff").Store())
+ }
+diff --git a/helper/internal/daemon/keyboard.go b/helper/internal/daemon/keyboard.go
+index 371b733..4a18c4c 100644
+--- a/helper/internal/daemon/keyboard.go
++++ b/helper/internal/daemon/keyboard.go
+@@ -115,6 +115,48 @@ func (s *Service) KeyboardOff(sender dbus.Sender) *dbus.Error {
+ 	}))
+ }
+ 
++// SetKeyboardEffect takes "effect,tempo[,RRGGBB[,RRGGBB]]". effect is a name
++// from kbd.EffectNames or a raw type number 0-255 (for probing).
++func (s *Service) SetKeyboardEffect(payload string, sender dbus.Sender) *dbus.Error {
++	if err := s.auth.Authorize(sender, ActionSetKeyboard); err != nil {
++		return mapError(err)
++	}
++	parts := strings.Split(payload, ",")
++	if len(parts) < 2 || len(parts) > 4 {
++		return dbusError(ErrNameBadRequest, "effect payload is effect,tempo[,colour[,colour]]")
++	}
++	name := strings.ToLower(strings.TrimSpace(parts[0]))
++	effect, known := kbd.EffectNames[name]
++	if !known {
++		n, err := strconv.ParseUint(name, 10, 8)
++		if err != nil {
++			return dbusError(ErrNameBadRequest, fmt.Sprintf("unknown effect %q", name))
++		}
++		effect = uint8(n)
++	}
++	tempo, err := strconv.ParseUint(strings.TrimSpace(parts[1]), 10, 8)
++	if err != nil {
++		return dbusError(ErrNameBadRequest, "tempo must be 0-255")
++	}
++	var c1, c2 [3]uint8
++	colours := 0
++	for i, raw := range parts[2:] {
++		r, g, b, cerr := parseHexColor6(raw)
++		if cerr != nil {
++			return dbusError(ErrNameBadRequest, cerr.Error())
++		}
++		if i == 0 {
++			c1 = [3]uint8{r, g, b}
++		} else {
++			c2 = [3]uint8{r, g, b}
++		}
++		colours++
++	}
++	return mapError(s.applyKeyboard(func(dev *kbd.Device) error {
++		return dev.SetEffect(effect, uint8(tempo), colours, c1, c2)
++	}))
++}
++
+ func parseHexColor6(s string) (uint8, uint8, uint8, error) {
+ 	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+ 	if len(s) != 6 {
+diff --git a/helper/internal/daemon/run.go b/helper/internal/daemon/run.go
+index 5ddddb7..3e8d7d8 100644
+--- a/helper/internal/daemon/run.go
++++ b/helper/internal/daemon/run.go
+@@ -48,6 +48,9 @@ const introspectXML = `<node>
+       <arg direction="in" type="s" name="color"/>
+     </method>
+     <method name="KeyboardOff"/>
++    <method name="SetKeyboardEffect">
++      <arg direction="in" type="s" name="effect"/>
++    </method>
+   </interface>` + introspect.IntrospectDataString + `</node>`
+ 
+ var ppdNames = []string{
+@@ -90,17 +93,18 @@ func Run(reader *hw.Reader, logger *log.Logger) error {
+ 	svc := NewService(reader, &polkitAuthorizer{conn: conn}, logger)
+ 
+ 	table := map[string]any{
+-		"Status":          svc.Status,
+-		"SetProfile":      svc.SetProfile,
+-		"SetBoost":        svc.SetBoost,
+-		"ApplyCurve":      svc.ApplyCurve,
+-		"StopCurve":       svc.StopCurve,
+-		"SetTurbo":        svc.SetTurbo,
+-		"SetPowerLimit":   svc.SetPowerLimit,
+-		"KeyboardStatus":  svc.KeyboardStatus,
+-		"SetKeyboardKeys": svc.SetKeyboardKeys,
+-		"SetKeyboardAll":  svc.SetKeyboardAll,
+-		"KeyboardOff":     svc.KeyboardOff,
++		"Status":            svc.Status,
++		"SetProfile":        svc.SetProfile,
++		"SetBoost":          svc.SetBoost,
++		"ApplyCurve":        svc.ApplyCurve,
++		"StopCurve":         svc.StopCurve,
++		"SetTurbo":          svc.SetTurbo,
++		"SetPowerLimit":     svc.SetPowerLimit,
++		"KeyboardStatus":    svc.KeyboardStatus,
++		"SetKeyboardKeys":   svc.SetKeyboardKeys,
++		"SetKeyboardAll":    svc.SetKeyboardAll,
++		"KeyboardOff":       svc.KeyboardOff,
++		"SetKeyboardEffect": svc.SetKeyboardEffect,
+ 	}
+ 	if err := conn.ExportMethodTable(table, dbus.ObjectPath(ObjectPath), Interface); err != nil {
+ 		return fmt.Errorf("cannot export %s: %w", Interface, err)
+diff --git a/helper/internal/kbd/device.go b/helper/internal/kbd/device.go
+index 3af81d8..e899e59 100644
+--- a/helper/internal/kbd/device.go
++++ b/helper/internal/kbd/device.go
+@@ -111,6 +111,19 @@ func (d *Device) SetAllKeys(r, g, b uint8, first, last int) error {
+ 	return d.SetKeyColors(keys)
+ }
+ 
++// SetEffect starts a firmware effect: reset, status read (as alien-tools
++// does; a failed read is not fatal), the effect frame, then update.
++func (d *Device) SetEffect(effect, tempo uint8, colours int, c1, c2 [3]uint8) error {
++	if err := d.Reset(); err != nil {
++		return err
++	}
++	_, _ = d.Status()
++	if err := d.sendFeature(EffectFrame(effect, tempo, colours, c1, c2)); err != nil {
++		return newError(CodeInternal, "kbd: effect frame: %s", err.Error())
++	}
++	return d.sendFeature(UpdateFrame())
++}
++
+ func (d *Device) SetBrightness(brightness uint8) error {
+ 	if err := d.Reset(); err != nil {
+ 		return err
+diff --git a/helper/internal/kbd/effect_test.go b/helper/internal/kbd/effect_test.go
+new file mode 100644
+index 0000000..a80712e
+--- /dev/null
++++ b/helper/internal/kbd/effect_test.go
+@@ -0,0 +1,25 @@
++package kbd
++
++import "testing"
++
++// Byte layout from T-Troll/alien-tools COMMV5_setEffect / SetGlobalEffects.
++func TestEffectFrame(t *testing.T) {
++	b := EffectFrame(EffectBreathing, 0x80, 1, [3]uint8{0x00, 0xff, 0xff}, [3]uint8{})
++	want := map[int]uint8{0: 0xcc, 1: 0x80, 2: 0x02, 3: 0x80, 4: 0, 5: 0, 6: 1, 7: 1, 8: 1, 9: 0, 10: 0x00, 11: 0xff, 12: 0xff, 13: 0, 14: 0, 15: 0}
++	for i, v := range want {
++		if b[i] != v {
++			t.Fatalf("breathing byte %d = %#x, want %#x", i, b[i], v)
++		}
++	}
++	if len(b) != ReportLength {
++		t.Fatalf("len %d", len(b))
++	}
++	d := EffectFrame(EffectDualWave, 10, 2, [3]uint8{1, 2, 3}, [3]uint8{4, 5, 6})
++	if d[2] != 4 || d[3] != 10 || d[9] != 1 || d[13] != 4 || d[15] != 6 {
++		t.Fatalf("dual wave frame %x", d[:16])
++	}
++	n := EffectFrame(EffectNone, 99, 1, [3]uint8{9, 9, 9}, [3]uint8{})
++	if n[2] != 0x01 || n[3] != 0xfe || n[10] != 0 {
++		t.Fatalf("none frame %x", n[:16])
++	}
++}
+diff --git a/helper/internal/kbd/protocol.go b/helper/internal/kbd/protocol.go
+index 8829e2a..9f1e70f 100644
+--- a/helper/internal/kbd/protocol.go
++++ b/helper/internal/kbd/protocol.go
+@@ -112,3 +112,55 @@ func TurnOnFrame(brightness uint8) []byte {
+ 	b[turnOnBrightnessOffset] = brightness
+ 	return b
+ }
++
++// Firmware lighting effects (AlienFX APIv5). Layout from T-Troll/alien-tools
++// (AlienRGB_SDK COMMV5_setEffect + SetGlobalEffects): base bytes
++// 80 02 07 00 00 01 01 01, then [2]=effect, [3]=tempo, [9]=colours-1,
++// [10..12]=colour 1, [13..15]=colour 2. Effect 0 is sent as [2]=1, [3]=0xfe
++// (back to the static per-key colours).
++const opEffect uint8 = 0x80
++
++const (
++	EffectNone       uint8 = 0
++	EffectBreathing  uint8 = 2
++	EffectWave       uint8 = 3
++	EffectDualWave   uint8 = 4
++	EffectPulse      uint8 = 8
++	EffectMixedPulse uint8 = 9
++	EffectNightRider uint8 = 10
++	EffectLaser      uint8 = 11
++)
++
++var EffectNames = map[string]uint8{
++	"none":        EffectNone,
++	"static":      EffectNone,
++	"breathing":   EffectBreathing,
++	"wave":        EffectWave,
++	"dual-wave":   EffectDualWave,
++	"pulse":       EffectPulse,
++	"mixed-pulse": EffectMixedPulse,
++	"night-rider": EffectNightRider,
++	"laser":       EffectLaser,
++}
++
++func EffectFrame(effect, tempo uint8, colours int, c1, c2 [3]uint8) []byte {
++	b := newFrame()
++	copy(b[1:], []byte{opEffect, 0x02, 0x07, 0x00, 0x00, 0x01, 0x01, 0x01})
++	if effect == EffectNone {
++		b[2] = 0x01
++		b[3] = 0xfe
++		return b
++	}
++	if colours < 1 {
++		colours = 1
++	}
++	if colours > 2 {
++		colours = 2
++	}
++	b[2] = effect
++	b[3] = tempo
++	b[9] = uint8(colours - 1)
++	b[10], b[11], b[12] = c1[0], c1[1], c1[2]
++	b[13], b[14], b[15] = c2[0], c2[1], c2[2]
++	return b
++}

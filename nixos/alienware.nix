@@ -33,6 +33,12 @@ let
     vendorHash = "sha256-7tiSwNhq6e4LEh4lUkfh2i4tEdWWL6TxQpYYwYKsfog=";
     ldflags = [ "-s" "-w" ];
 
+    # `kbd effect <name> <tempo> [c1 [c2]]`: AlienFX APIv5 firmware effects
+    # (breathing, wave, dual-wave, pulse, mixed-pulse, night-rider, laser),
+    # frame layout from T-Troll/alien-tools; through the root daemon with the
+    # set-keyboard polkit action, like the other keyboard writes.
+    patches = [ ./patches/kbd-effect.patch ];
+
     # m18 R2 per-key keyboard: Darfon 0d62:aab1, same AlienFX APIv5 interface
     # (vendor page 0xff89, 64-byte feature report 0xcc) as the x15 R2's
     # 0d62:babc that upstream supports. Fall back to it when babc is absent.
