@@ -72,6 +72,12 @@ let
     runtimeInputs = [ pkgs.python3 pkgs.glib alienwarectl ];
     text = ''exec python3 -I ${../bin/alienware-lighting-restore} "$@"'';
   };
+
+  kbdRainbow = pkgs.writeShellApplication {
+    name = "alienware-kbd-rainbow";
+    runtimeInputs = [ pkgs.python3 alienwarectl ];
+    text = ''exec python3 -I ${../bin/alienware-kbd-rainbow} "$@"'';
+  };
 in
 {
   options.services.alienware-lighting-restore.enable = lib.mkOption {
@@ -81,7 +87,7 @@ in
   };
 
   config = lib.mkMerge [ {
-  environment.systemPackages = [ alienwarectl lightingRestore ];
+  environment.systemPackages = [ alienwarectl lightingRestore kbdRainbow ];
   services.dbus.packages = [ alienwarectl ];
   services.udev.packages = [ alienwarectl ];
   systemd.packages = [ alienwarectl ];
@@ -93,6 +99,19 @@ in
     config.hardware.nvidia.package.bin;
 
   services.fwupd.enable = true;
+  }
+  {
+    # Software rainbow for the keyboard, started and stopped by the card.
+    systemd.user.services."alienware-kbd-rainbow@" = {
+      description = "Alienware keyboard rainbow (%i)";
+      partOf = [ "graphical-session.target" ];
+      serviceConfig = {
+        ExecStart = "${kbdRainbow}/bin/alienware-kbd-rainbow %i";
+        Restart = "on-failure";
+        RestartSec = 5;
+        Nice = 10;
+      };
+    };
   }
   (lib.mkIf config.services.alienware-lighting-restore.enable {
     systemd.user.services.alienware-lighting-restore = {

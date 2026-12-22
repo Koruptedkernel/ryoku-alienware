@@ -358,7 +358,8 @@ Item {
                     model: [
                         { id: "none", label: "Static" }, { id: "breathing", label: "Breathe" },
                         { id: "wave", label: "Wave" }, { id: "pulse", label: "Pulse" },
-                        { id: "mixed-pulse", label: "Mix pulse" }, { id: "night-rider", label: "Rider" }
+                        { id: "mixed-pulse", label: "Mix pulse" }, { id: "night-rider", label: "Rider" },
+                        { id: "rainbow", label: "Rainbow" }
                     ]
                     delegate: Chip {
                         required property var modelData

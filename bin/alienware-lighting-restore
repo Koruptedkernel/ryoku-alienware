@@ -35,7 +35,7 @@ def argv(s, key):
         v = json.loads(s.get(key) or "null")
     except ValueError:
         return None
-    if isinstance(v, list) and v and all(isinstance(x, str) for x in v) and v[0] in ("kbd", "rgb"):
+    if isinstance(v, list) and len(v) > 2 and all(isinstance(x, str) for x in v) and v[0] in ("kbd", "rgb"):
         return v
     return None
 
@@ -55,6 +55,13 @@ def replay():
         return True
     steps = []
     kbd = argv(s, "restoreKbd")
+    rainbow = None
+    try:
+        v = json.loads(s.get("restoreKbd") or "null")
+        if isinstance(v, list) and len(v) == 2 and v[0] == "rainbow" and v[1] in ("slow", "medium", "fast"):
+            rainbow = v[1]
+    except ValueError:
+        pass
     if kbd:
         if kbd[1] != "effect":
             steps.append((["kbd", "effect", "none", "0"], True))  # optional: needs the effect patch
@@ -63,7 +70,11 @@ def replay():
         a = argv(s, key)
         if a:
             steps.append((a, False))
-    if not steps:
+    if rainbow:
+        # The animator unit rides along with the user session; make sure it runs.
+        subprocess.run(["systemctl", "--user", "start", "alienware-kbd-rainbow@%s.service" % rainbow])
+        log("rainbow (%s) running" % rainbow)
+    if not steps and not rainbow:
         log("nothing saved yet (use the card once)")
         return True
     ok_all = True

@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Animated rainbow across an AlienFX v5 per-key keyboard.
+
+The firmware has no spectrum effect that works on the m18 R2, so this paints
+frames through `alienwarectl kbd set-map` (about 50 ms each) at ~10 fps.
+Hue runs across the key columns with a slight per-row slant and scrolls
+left to right. Run by the user unit alienware-kbd-rainbow@<speed>.service.
+
+  alienware-kbd-rainbow [slow|medium|fast]
+"""
+import colorsys
+import json
+import signal
+import subprocess
+import sys
+import time
+
+CYCLE = {"slow": 12.0, "medium": 6.0, "fast": 3.0}  # seconds per full hue turn
+FPS = 10
+KEYS = 136   # wire indices 0..135 (20 per row on the x15/m18 grid)
+COLS = 20
+
+
+def frame(phase):
+    out = []
+    for i in range(KEYS):
+        row, col = divmod(i, COLS)
+        h = (phase - col / COLS - row * 0.04) % 1.0
+        r, g, b = colorsys.hsv_to_rgb(h, 1.0, 1.0)
+        out.append("%d=%02x%02x%02x" % (i, int(r * 255), int(g * 255), int(b * 255)))
+    return ",".join(out)
+
+
+def main():
+    speed = sys.argv[1] if len(sys.argv) > 1 else "slow"
+    cycle = CYCLE.get(speed, CYCLE["slow"])
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        keys = json.loads(subprocess.run(["alienwarectl", "kbd", "status"], capture_output=True,
+                                         text=True, timeout=10).stdout).get("keyCount")
+        global KEYS
+        KEYS = int(keys) if keys else KEYS
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    # A firmware effect would override the frames; clear it (needs the effect patch).
+    subprocess.run(["alienwarectl", "kbd", "effect", "none", "0"], capture_output=True, timeout=10)
+    start = time.monotonic()
+    fails = 0
+    while True:
+        t0 = time.monotonic()
+        r = subprocess.run(["alienwarectl", "kbd", "set-map", frame((t0 - start) / cycle)],
+                           capture_output=True, text=True, timeout=10)
+        # Errors are normal across suspend/resume; back off rather than spin.
+        fails = 0 if '"ok":true' in r.stdout else fails + 1
+        wait = 1.0 / FPS - (time.monotonic() - t0) if fails == 0 else min(5.0, 0.5 * fails)
+        if wait > 0:
+            time.sleep(wait)
+
+
+if __name__ == "__main__":
+    main()

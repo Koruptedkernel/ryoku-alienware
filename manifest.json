@@ -1,7 +1,7 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
   "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
@@ -17,7 +17,8 @@
     "assets/preview-widget.png",
     "docs/KEYMAP-m18r2.txt",
     "docs/EFFECTS-m18r2.md",
-    "bin/alienware-lighting-restore"
+    "bin/alienware-lighting-restore",
+    "bin/alienware-kbd-rainbow"
   ],
   "capabilities": {
     "densities": [
@@ -38,7 +39,8 @@
   },
   "dependencies": {
     "commands": [
-      "alienwarectl"
+      "alienwarectl",
+      "systemctl"
     ]
   },
   "metadata": {
@@ -148,6 +150,10 @@
           {
             "value": "night-rider",
             "label": "Night rider"
+          },
+          {
+            "value": "rainbow",
+            "label": "Rainbow (animated by the laptop)"
           }
         ]
       },

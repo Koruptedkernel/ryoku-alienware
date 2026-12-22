@@ -49,6 +49,7 @@ Item {
     }
 
     Component.onCompleted: {
+        svc.rainbowOn = svc.setting("kbdEffect", "none") === "rainbow";
         svc.refresh();
         svc.run(["alienwarectl", "rgb", "status"], "");
         svc.run(["alienwarectl", "kbd", "status"], "");
@@ -70,6 +71,10 @@ Item {
     // ---- actions (all queued) ----
     property var queue: []
     function run(argv, label) {
+        if (svc.rainbowOn && argv[0] === "alienwarectl" && argv[1] === "kbd" && argv[2] !== "status") {
+            svc.rainbowOn = false;
+            svc.queue = svc.queue.concat([{ argv: svc.rainbowStop, label: "" }]);
+        }
         svc.remember(argv);
         svc.queue = svc.queue.concat([{ argv: argv, label: label }]);
         svc.pump();
@@ -194,7 +199,9 @@ Item {
         "wave": { slow: 24, medium: 64, fast: 160 },
         "pulse": { slow: 5, medium: 16, fast: 48 },
         "night-rider": { slow: 24, medium: 64, fast: 160 },
-        "mixed-pulse": { slow: 5, medium: 16, fast: 48 }
+        "mixed-pulse": { slow: 5, medium: 16, fast: 48 },
+        // Software: bin/alienware-kbd-rainbow via a systemd user unit.
+        "rainbow": { slow: 0, medium: 0, fast: 0 }
     })
     readonly property string kbdEffect: {
         const v = svc.setting("kbdEffect", "none");
@@ -204,7 +211,19 @@ Item {
         const v = svc.setting("kbdSpeed", "slow");
         return (v === "medium" || v === "fast") ? v : "slow";
     }
+    // The rainbow animator runs as alienware-kbd-rainbow@<speed>.service (it
+    // outlives the panel). Any other keyboard command stops it first.
+    property bool rainbowOn: false
+    readonly property var rainbowStop: ["systemctl", "--user", "stop", "alienware-kbd-rainbow@*.service"]
     function kbdEffectRun(effect, speed, base, accent) {
+        if (effect === "rainbow") {
+            svc.run(svc.rainbowStop, "");
+            svc.run(["systemctl", "--user", "start", "alienware-kbd-rainbow@" + speed + ".service"],
+                "Keyboard rainbow (" + speed + ")");
+            svc.rainbowOn = true;
+            svc.save("restoreKbd", JSON.stringify(["rainbow", speed]));
+            return;
+        }
         if (effect === "none" || svc.effectTempo[effect] === undefined) {
             svc.run(["alienwarectl", "kbd", "effect", "none", "0"], "");
             svc.kbdApply(base, svc.hlWasd, svc.hlNumpad, accent);
@@ -233,6 +252,8 @@ Item {
         if (base === "000000" && svc.kbdEffect !== "none") {
             svc.save("kbdEffect", "none");
             svc.kbdEffectRun("none", svc.kbdSpeed, base, accent);
+        } else if (svc.kbdEffect === "rainbow") {
+            return; // the rainbow has no colour; the pick applies with Static
         } else if (svc.kbdEffect !== "none") {
             svc.kbdEffectRun(svc.kbdEffect, svc.kbdSpeed, base, accent);
         } else {

@@ -17,6 +17,10 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
   Breathe, Wave, Pulse, Mix pulse (two colours), Rider; Slow / Medium / Fast.
   They use the keyboard colour; highlights return with Static. On the m18 R2
   dual-wave and laser freeze the animation, so the card leaves them out.
+- **Rainbow** (software): the firmware's spectrum doesn't work on the m18 R2, so
+  `bin/alienware-kbd-rainbow` paints ~10 frames a second through `kbd set-map`, run as
+  the user unit `alienware-kbd-rainbow@<speed>.service` (about 12% of one core
+  while it runs). Any other keyboard choice stops it.
 - **Keyboards:** upstream supports the x15 R2 (Darfon 0d62:babc). The NixOS
   module here finds any Darfon AlienFX APIv5 keyboard by its HID descriptor
   (m18 R2: 0d62:aab1); key maps are in `profiles/` and `docs/KEYMAP-m18r2.txt`.
