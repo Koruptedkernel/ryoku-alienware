@@ -13,6 +13,10 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
   accent, preset colours, off; chassis brightness. Keyboard highlights: WASD
   and (m18 R2) the numpad in a highlight colour over the base colour
   (`kbd set-map`); default highlight is the theme accent.
+- **Keyboard effects** (firmware, `kbd effect`, needs this repo's module):
+  Breathe, Wave, Pulse, Mix pulse (two colours), Rider; Slow / Medium / Fast.
+  They use the keyboard colour; highlights return with Static. On the m18 R2
+  dual-wave and laser freeze the animation, so the card leaves them out.
 - **Keyboards:** upstream supports the x15 R2 (Darfon 0d62:babc). The NixOS
   module here adds the m18 R2 (0d62:aab1, same protocol); its key map is in
   `docs/KEYMAP-m18r2.txt`.
@@ -23,7 +27,7 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
   arrays: `status` (every few seconds, only while the card is open),
   `rgb status` and `kbd status` (once), and on an explicit click `profile`,
   `boost`, `turbo`, `rgb set-all`, `rgb brightness`, `rgb off`,
-  `kbd set-all`, `kbd set-map`, `kbd off`. Keyboard writes go through alienwarectl's root
+  `kbd set-all`, `kbd set-map`, `kbd off`, `kbd effect`. Keyboard writes go through alienwarectl's root
   daemon (polkit `set-keyboard`); the plugin never opens the keyboard itself.
 - Actions run one at a time: the AW-ELC controller wedges if two processes open
   it at once. Don't drive the lighting from OpenRGB at the same time.

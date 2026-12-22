@@ -1,7 +1,7 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
   "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
@@ -15,7 +15,8 @@
   },
   "files": [
     "assets/preview-widget.png",
-    "docs/KEYMAP-m18r2.txt"
+    "docs/KEYMAP-m18r2.txt",
+    "docs/EFFECTS-m18r2.md"
   ],
   "capabilities": {
     "densities": [
@@ -115,6 +116,60 @@
         "group": "Alienware",
         "default": "",
         "placeholder": "00ffff"
+      },
+      {
+        "key": "kbdEffect",
+        "type": "choice",
+        "label": "Keyboard effect",
+        "group": "Alienware",
+        "default": "none",
+        "options": [
+          {
+            "value": "none",
+            "label": "Static"
+          },
+          {
+            "value": "breathing",
+            "label": "Breathing"
+          },
+          {
+            "value": "wave",
+            "label": "Wave"
+          },
+          {
+            "value": "pulse",
+            "label": "Pulse"
+          },
+          {
+            "value": "mixed-pulse",
+            "label": "Mixed pulse"
+          },
+          {
+            "value": "night-rider",
+            "label": "Night rider"
+          }
+        ]
+      },
+      {
+        "key": "kbdSpeed",
+        "type": "choice",
+        "label": "Keyboard effect speed",
+        "group": "Alienware",
+        "default": "slow",
+        "options": [
+          {
+            "value": "slow",
+            "label": "Slow"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "fast",
+            "label": "Fast"
+          }
+        ]
       }
     ]
   }

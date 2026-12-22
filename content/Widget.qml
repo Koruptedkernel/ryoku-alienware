@@ -329,14 +329,66 @@ Item {
                 }
                 Chip {
                     text: "WASD"
+                    allowed: root.svc ? root.svc.kbdEffect === "none" : true
                     selected: root.svc ? root.svc.hlWasd : false
                     onClicked: root.svc.setZone("wasd", !root.svc.hlWasd, root.accentHex)
                 }
                 Chip {
                     visible: root.svc ? root.svc.hasNumpad : false
                     text: "Numpad"
+                    allowed: root.svc ? root.svc.kbdEffect === "none" : true
                     selected: root.svc ? root.svc.hlNumpad : false
                     onClicked: root.svc.setZone("numpad", !root.svc.hlNumpad, root.accentHex)
+                }
+            }
+            Flow {
+                visible: root.svc && root.svc.kbdReady && root.lightTarget !== "chassis"
+                width: root.cw
+                spacing: 6 * root.s
+                Text {
+                    width: 44 * root.s
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
+                    text: "EFFECT"
+                    color: Theme.dim
+                    font.family: Theme.mono
+                    font.pixelSize: 9 * root.s
+                }
+                Repeater {
+                    model: [
+                        { id: "none", label: "Static" }, { id: "breathing", label: "Breathe" },
+                        { id: "wave", label: "Wave" }, { id: "pulse", label: "Pulse" },
+                        { id: "mixed-pulse", label: "Mix pulse" }, { id: "night-rider", label: "Rider" }
+                    ]
+                    delegate: Chip {
+                        required property var modelData
+                        text: modelData.label
+                        selected: root.svc ? root.svc.kbdEffect === modelData.id : false
+                        onClicked: root.svc.setEffect(modelData.id, root.accentHex)
+                    }
+                }
+            }
+            Flow {
+                visible: root.svc && root.svc.kbdReady && root.lightTarget !== "chassis" && root.svc.kbdEffect !== "none"
+                width: root.cw
+                spacing: 6 * root.s
+                Text {
+                    width: 44 * root.s
+                    height: 26 * root.s
+                    verticalAlignment: Text.AlignVCenter
+                    text: "SPEED"
+                    color: Theme.dim
+                    font.family: Theme.mono
+                    font.pixelSize: 9 * root.s
+                }
+                Repeater {
+                    model: [{ id: "slow", label: "Slow" }, { id: "medium", label: "Medium" }, { id: "fast", label: "Fast" }]
+                    delegate: Chip {
+                        required property var modelData
+                        text: modelData.label
+                        selected: root.svc ? root.svc.kbdSpeed === modelData.id : false
+                        onClicked: root.svc.setSpeed(modelData.id, root.accentHex)
+                    }
                 }
             }
             Flow {

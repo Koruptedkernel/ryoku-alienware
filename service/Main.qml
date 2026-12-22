@@ -166,16 +166,68 @@ Item {
         svc.run(["alienwarectl", "kbd", "set-map", pairs.join(",")],
             "Keyboard " + base + " + " + zones.join("/") + " " + hl);
     }
+    // ---- firmware effects (alienwarectl kbd effect, AlienFX APIv5) ----
+    // Tested on the m18 R2 2026-12-21: breathing, wave, pulse, night-rider and
+    // mixed-pulse animate; dual-wave and laser freeze the animation (left out).
+    // Tempo: higher is faster; per-effect values picked by eye.
+    readonly property var effectTempo: ({
+        "breathing": { slow: 10, medium: 64, fast: 160 },
+        "wave": { slow: 24, medium: 64, fast: 160 },
+        "pulse": { slow: 5, medium: 16, fast: 48 },
+        "night-rider": { slow: 24, medium: 64, fast: 160 },
+        "mixed-pulse": { slow: 5, medium: 16, fast: 48 }
+    })
+    readonly property string kbdEffect: {
+        const v = svc.setting("kbdEffect", "none");
+        return svc.effectTempo[v] !== undefined ? v : "none";
+    }
+    readonly property string kbdSpeed: {
+        const v = svc.setting("kbdSpeed", "slow");
+        return (v === "medium" || v === "fast") ? v : "slow";
+    }
+    function kbdEffectRun(effect, speed, base, accent) {
+        if (effect === "none" || svc.effectTempo[effect] === undefined) {
+            svc.run(["alienwarectl", "kbd", "effect", "none", "0"], "");
+            svc.kbdApply(base, svc.hlWasd, svc.hlNumpad, accent);
+            return;
+        }
+        const c1 = base !== "000000" ? base : (accent || "ffffff").replace("#", "").toLowerCase();
+        const argv = ["alienwarectl", "kbd", "effect", effect, String(svc.effectTempo[effect][speed])];
+        argv.push(c1);
+        if (effect === "mixed-pulse")
+            argv.push(svc.highlightFor(c1, accent));
+        svc.run(argv, "Keyboard " + effect + " (" + speed + ")");
+    }
+    function setEffect(effect, accent) {
+        svc.save("kbdEffect", effect);
+        svc.kbdEffectRun(effect, svc.kbdSpeed, svc.kbdBase !== "" ? svc.kbdBase : "00ffff", accent);
+    }
+    function setSpeed(speed, accent) {
+        svc.save("kbdSpeed", speed);
+        svc.kbdEffectRun(svc.kbdEffect, speed, svc.kbdBase !== "" ? svc.kbdBase : "00ffff", accent);
+    }
+
     function kbdPaint(hex, accent) {
         const base = hex.replace("#", "").toLowerCase();
         svc.save("kbdBase", base);
-        svc.kbdApply(base, svc.hlWasd, svc.hlNumpad, accent);
+        // Off stops any effect; a colour restarts the running effect in it.
+        if (base === "000000" && svc.kbdEffect !== "none") {
+            svc.save("kbdEffect", "none");
+            svc.kbdEffectRun("none", svc.kbdSpeed, base, accent);
+        } else if (svc.kbdEffect !== "none") {
+            svc.kbdEffectRun(svc.kbdEffect, svc.kbdSpeed, base, accent);
+        } else {
+            svc.kbdApply(base, svc.hlWasd, svc.hlNumpad, accent);
+        }
     }
     function setZone(zone, on, accent) {
         const wasd = zone === "wasd" ? on : svc.hlWasd;
         const numpad = zone === "numpad" ? on : svc.hlNumpad;
         svc.save(zone === "wasd" ? "hlWasd" : "hlNumpad", on);
-        svc.kbdApply(svc.kbdBase !== "" ? svc.kbdBase : "000000", wasd, numpad, accent);
+        // A firmware effect covers the whole keyboard; highlights apply when
+        // it's back to Static.
+        if (svc.kbdEffect === "none")
+            svc.kbdApply(svc.kbdBase !== "" ? svc.kbdBase : "000000", wasd, numpad, accent);
     }
 
     // target: "all" | "chassis" | "keys"
