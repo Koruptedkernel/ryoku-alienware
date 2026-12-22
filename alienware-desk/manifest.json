@@ -1,0 +1,103 @@
+{
+  "id": "alienware-desk",
+  "name": "Alienware Desk",
+  "version": "0.2.0",
+  "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
+  "description": "Alienware CPU/GPU temperature, fans, clock and GPU power at a glance, as a desktop tile. Read only; the alienware card has the controls.",
+  "license": "MIT",
+  "official": false,
+  "hosts": [
+    "desktopWidget"
+  ],
+  "entryPoints": {
+    "main": "service/Main.qml",
+    "content": "content/Widget.qml"
+  },
+  "files": [
+    "assets/preview-widget.png"
+  ],
+  "capabilities": {
+    "densities": [
+      "compact",
+      "full"
+    ]
+  },
+  "defaults": {
+    "host": "desktopWidget",
+    "label": "Alienware"
+  },
+  "dependencies": {
+    "commands": [
+      "alienwarectl"
+    ]
+  },
+  "metadata": {
+    "settings": [
+      {
+        "key": "size",
+        "type": "choice",
+        "label": "Size",
+        "group": "Alienware Desk",
+        "default": "large",
+        "options": [
+          {
+            "value": "small",
+            "label": "Small"
+          },
+          {
+            "value": "medium",
+            "label": "Medium"
+          },
+          {
+            "value": "large",
+            "label": "Large"
+          },
+          {
+            "value": "xlarge",
+            "label": "Extra large"
+          }
+        ]
+      },
+      {
+        "key": "layout",
+        "type": "choice",
+        "label": "Layout",
+        "group": "Alienware Desk",
+        "default": "full",
+        "options": [
+          {
+            "value": "full",
+            "label": "Temperatures, bars, fans, clock and power"
+          },
+          {
+            "value": "compact",
+            "label": "Temperatures only"
+          }
+        ]
+      },
+      {
+        "key": "poll",
+        "type": "int",
+        "label": "Refresh every (seconds)",
+        "group": "Alienware Desk",
+        "default": 5,
+        "min": 2,
+        "max": 60
+      },
+      {
+        "key": "showFans",
+        "type": "toggle",
+        "label": "Show fan speeds",
+        "group": "Alienware Desk",
+        "default": true
+      },
+      {
+        "key": "showPower",
+        "type": "toggle",
+        "label": "Show GPU power",
+        "group": "Alienware Desk",
+        "default": true
+      }
+    ]
+  }
+}

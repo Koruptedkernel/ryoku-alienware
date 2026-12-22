@@ -57,6 +57,10 @@ lighting colour list.
   with `ryoku-plugins-place alienware host sidebarCard`,
   `... sidebarCard Plugins 10 Alienware mode_fan`, `... enabled true`
   (removing drops the placement).
+- `alienware-desk/`: a second plugin, **Alienware Desk**, a read-only desktop
+  tile (CPU/GPU temperature, heat bars, fans, clock, GPU power) that sits on
+  the wallpaper beside the card. Its own README covers settings and install
+  (`ryoku plugin add alienware-desk --yes` from a checkout).
 - `nixos/alienware.nix`: the NixOS module that builds `alienwarectl` v0.3.7
   from source and installs its systemd unit, D-Bus policy, polkit rules and udev
   rule, plus `services.fwupd`. Import it from this flake:
