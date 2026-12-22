@@ -132,6 +132,8 @@ Item {
     })
     readonly property bool hasNumpad: svc.model.indexOf("m18") >= 0
     function setting(key, fallback) {
+        if (svc.pending[key] !== undefined)
+            return svc.pending[key];
         const v = svc.settings ? svc.settings[key] : undefined;
         return v === undefined || v === null ? fallback : v;
     }
@@ -139,9 +141,48 @@ Item {
     readonly property string kbdBase: svc.hexOk(svc.setting("kbdBase", "")) ? svc.setting("kbdBase", "").replace("#", "").toLowerCase() : ""
     readonly property bool hlWasd: svc.setting("hlWasd", false) === true
     readonly property bool hlNumpad: svc.setting("hlNumpad", false) === true
+    // The sidebar host writes each saveSetting with one shared Process, so a
+    // second save while the first is still running is dropped. Queue saves,
+    // write one key per tick, and read pending values first.
+    property var pending: ({})
+    property var saveOrder: []
     function save(key, value) {
-        if (svc.pluginApi && svc.pluginApi.saveSetting)
-            svc.pluginApi.saveSetting(key, value);
+        const p = Object.assign({}, svc.pending);
+        p[key] = value;
+        svc.pending = p;
+        if (svc.saveOrder.indexOf(key) < 0)
+            svc.saveOrder = svc.saveOrder.concat([key]);
+        saveTimer.start();
+    }
+    Timer {
+        id: saveTimer
+        interval: 400
+        repeat: true
+        onTriggered: {
+            if (svc.saveOrder.length === 0) {
+                stop();
+                return;
+            }
+            const key = svc.saveOrder[0];
+            svc.saveOrder = svc.saveOrder.slice(1);
+            if (svc.pluginApi && svc.pluginApi.saveSetting)
+                svc.pluginApi.saveSetting(key, svc.pending[key]);
+        }
+    }
+    // Drop a pending value once the host reflects it.
+    onSettingsChanged: {
+        if (!svc.settings)
+            return;
+        const p = Object.assign({}, svc.pending);
+        let changed = false;
+        for (const k in p) {
+            if (svc.saveOrder.indexOf(k) < 0 && JSON.stringify(svc.settings[k]) === JSON.stringify(p[k])) {
+                delete p[k];
+                changed = true;
+            }
+        }
+        if (changed)
+            svc.pending = p;
     }
     // accent: the theme accent hex, from the view (the service has no Theme).
     function highlightFor(base, accent) {

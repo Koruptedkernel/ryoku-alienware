@@ -1,7 +1,7 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
   "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
