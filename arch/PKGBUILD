@@ -4,7 +4,7 @@
 pkgname=alienwarectl-ryoku
 _upname=omarchy-alienware
 pkgver=0.3.7
-pkgrel=2
+pkgrel=3
 pkgdesc='Alienware fan, thermal, power and RGB control daemon, with ryoku-alienware patches (APIv5 keyboard discovery, kbd effect, per-model AW-ELC zones)'
 arch=('x86_64')
 url='https://github.com/Koruptedkernel/ryoku-alienware'
@@ -32,6 +32,7 @@ prepare() {
   patch -Np1 -i "${_repo}/nixos/patches/kbd-effect.patch"
   patch -Np1 -i "${_repo}/nixos/patches/kbd-discover-v5.patch"
   patch -Np1 -i "${_repo}/nixos/patches/elc-model-regions.patch"
+  patch -Np1 -i "${_repo}/nixos/patches/dell-smm-fallback.patch"
   cd helper
   export GOPATH="${srcdir}/gopath"
   export GOFLAGS="-modcacherw"

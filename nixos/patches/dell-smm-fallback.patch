@@ -1,0 +1,125 @@
+diff --git a/helper/internal/hw/dellsmm_test.go b/helper/internal/hw/dellsmm_test.go
+new file mode 100644
+index 0000000..a2a411f
+--- /dev/null
++++ b/helper/internal/hw/dellsmm_test.go
+@@ -0,0 +1,36 @@
++package hw
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++// The Alienware x14's dell_smm hwmon (no alienware_wmi hwmon on that model).
++func TestDellSMMFallbackX14(t *testing.T) {
++	d := t.TempDir()
++	for name, v := range map[string]string{
++		"fan1_label": "Processor Fan", "fan1_input": "2100",
++		"fan3_label": "Video Fan", "fan3_input": "0",
++		"temp1_label": "CPU", "temp1_input": "45000",
++		"temp2_label": "GPU", "temp2_input": "43000",
++		"temp3_label": "SODIMM", "temp3_input": "44000",
++	} {
++		if err := os.WriteFile(filepath.Join(d, name), []byte(v+"\n"), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	fans := dellSMMFans(d)
++	if len(fans) != 2 || fans[0].ID != FanCPU || fans[0].RPM != 2100 || fans[1].ID != FanGPU || fans[1].Index != 2 {
++		t.Fatalf("fans = %+v", fans)
++	}
++	if c, ok := dellSMMTemp(d, "CPU"); !ok || c != 45 {
++		t.Fatalf("cpu = %d %v", c, ok)
++	}
++	if g, ok := dellSMMTemp(d, "GPU"); !ok || g != 43 {
++		t.Fatalf("gpu = %d %v", g, ok)
++	}
++	if _, ok := dellSMMTemp(d, "NOPE"); ok {
++		t.Fatal("unknown label must not match")
++	}
++}
+diff --git a/helper/internal/hw/read.go b/helper/internal/hw/read.go
+index 3d3a29c..313365a 100644
+--- a/helper/internal/hw/read.go
++++ b/helper/internal/hw/read.go
+@@ -42,7 +42,55 @@ func percentOf(rpm, max int) int {
+ 	return p
+ }
+ 
+-func (r *Reader) readFans(hwmon string, w *warnings) []Fan {
++// dellSMMFans reads fan RPMs from dell_smm_hwmon by label, for models without
++// the alienware_wmi hwmon (Alienware x14: "Processor Fan" fan1, "Video Fan"
++// fan3). Read only: dell_smm has no boost here.
++func dellSMMFans(dir string) []Fan {
++	ids := map[string]string{"processor fan": FanCPU, "cpu fan": FanCPU, "video fan": FanGPU, "gpu fan": FanGPU}
++	var fans []Fan
++	for _, spec := range fanSpecs {
++		for n := 1; n <= 8; n++ {
++			label, err := readTrimmed(filepath.Join(dir, fmt.Sprintf("fan%d_label", n)))
++			if err != nil || ids[strings.ToLower(label)] != spec.id {
++				continue
++			}
++			f := Fan{ID: spec.id, Index: spec.index, Label: label, Max: spec.fallback}
++			if max, err := readInt(filepath.Join(dir, fmt.Sprintf("fan%d_max", n))); err == nil && max > 0 {
++				f.Max = max
++			}
++			if rpm, err := readInt(filepath.Join(dir, fmt.Sprintf("fan%d_input", n))); err == nil {
++				f.RPM = rpm
++			}
++			f.Percent = percentOf(f.RPM, f.Max)
++			fans = append(fans, f)
++			break
++		}
++	}
++	return fans
++}
++
++// dellSMMTemp reads the dell_smm temperature whose label is label (CPU, GPU).
++func dellSMMTemp(dir, label string) (int, bool) {
++	for n := 1; n <= 10; n++ {
++		l, err := readTrimmed(filepath.Join(dir, fmt.Sprintf("temp%d_label", n)))
++		if err != nil || !strings.EqualFold(l, label) {
++			continue
++		}
++		milli, err := readInt(filepath.Join(dir, fmt.Sprintf("temp%d_input", n)))
++		if err != nil {
++			return 0, false
++		}
++		return int(math.Round(float64(milli) / 1000.0)), true
++	}
++	return 0, false
++}
++
++func (r *Reader) readFans(hwmon, dellsmm string, w *warnings) []Fan {
++	if hwmon == "" && dellsmm != "" {
++		if fans := dellSMMFans(dellsmm); len(fans) > 0 {
++			return fans
++		}
++	}
+ 	fans := make([]Fan, 0, len(fanSpecs))
+ 	for _, spec := range fanSpecs {
+ 		f := Fan{ID: spec.id, Index: spec.index, Label: spec.label, Max: spec.fallback}
+@@ -88,6 +136,12 @@ func (r *Reader) readTemps(alienware, dellsmm string, w *warnings) map[string]in
+ 		{key: "other", dir: dellsmm, file: "temp6_input", miss: "dell_smm hwmon not present"},
+ 	}
+ 	for _, s := range sources {
++		if s.dir == "" && dellsmm != "" && (s.key == "cpu" || s.key == "gpu") {
++			if t, ok := dellSMMTemp(dellsmm, strings.ToUpper(s.key)); ok {
++				temps[s.key] = t
++				continue
++			}
++		}
+ 		if s.dir == "" {
+ 			w.add("%s", s.miss)
+ 			continue
+@@ -340,7 +394,7 @@ func (r *Reader) Snapshot() Snapshot {
+ 	s := Snapshot{
+ 		Model:   r.Model(),
+ 		Hwmon:   alienware,
+-		Fans:    r.readFans(alienware, w),
++		Fans:    r.readFans(alienware, dellsmm, w),
+ 		Temps:   r.readTemps(alienware, dellsmm, w),
+ 		Profile: r.readProfile(w),
+ 		Turbo:   r.readTurbo(w),
