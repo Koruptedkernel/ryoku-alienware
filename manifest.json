@@ -1,7 +1,7 @@
 {
   "id": "alienware",
   "name": "Alienware",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "Koruptedkernel <65252089+Koruptedkernel@users.noreply.github.com>",
   "description": "Alienware thermal modes, fan boost, turbo, GPU power, chassis and keyboard lighting through alienwarectl, in Quick settings.",
   "license": "MIT",
@@ -16,7 +16,8 @@
   "files": [
     "assets/preview-widget.png",
     "docs/KEYMAP-m18r2.txt",
-    "docs/EFFECTS-m18r2.md"
+    "docs/EFFECTS-m18r2.md",
+    "bin/alienware-lighting-restore"
   ],
   "capabilities": {
     "densities": [
@@ -170,6 +171,34 @@
             "label": "Fast"
           }
         ]
+      },
+      {
+        "key": "restoreOnResume",
+        "type": "toggle",
+        "label": "Restore lighting after boot and resume",
+        "group": "Alienware",
+        "default": true
+      },
+      {
+        "key": "restoreKbd",
+        "type": "text",
+        "label": "Saved keyboard lighting (written by the card)",
+        "group": "Alienware (internal)",
+        "default": ""
+      },
+      {
+        "key": "restoreRgb",
+        "type": "text",
+        "label": "Saved chassis lighting (written by the card)",
+        "group": "Alienware (internal)",
+        "default": ""
+      },
+      {
+        "key": "restoreRgbBrightness",
+        "type": "text",
+        "label": "Saved chassis brightness (written by the card)",
+        "group": "Alienware (internal)",
+        "default": ""
       }
     ]
   }

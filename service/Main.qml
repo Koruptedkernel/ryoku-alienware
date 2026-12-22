@@ -70,9 +70,28 @@ Item {
     // ---- actions (all queued) ----
     property var queue: []
     function run(argv, label) {
+        svc.remember(argv);
         svc.queue = svc.queue.concat([{ argv: argv, label: label }]);
         svc.pump();
     }
+    // ---- restore after boot and resume ----
+    // The last keyboard and chassis lighting commands, saved as JSON argv so
+    // bin/alienware-lighting-restore (the user service from the NixOS module)
+    // replays exactly what the card last did.
+    function remember(argv) {
+        if (argv.length < 3 || argv[0] !== "alienwarectl")
+            return;
+        const dev = argv[1], verb = argv[2];
+        if (dev === "kbd" && ["set-all", "set-map", "off"].indexOf(verb) >= 0)
+            svc.save("restoreKbd", JSON.stringify(argv.slice(1)));
+        else if (dev === "kbd" && verb === "effect" && argv[3] !== "none")
+            svc.save("restoreKbd", JSON.stringify(argv.slice(1)));
+        else if (dev === "rgb" && ["set-all", "off"].indexOf(verb) >= 0)
+            svc.save("restoreRgb", JSON.stringify(argv.slice(1)));
+        else if (dev === "rgb" && verb === "brightness")
+            svc.save("restoreRgbBrightness", JSON.stringify(argv.slice(1)));
+    }
+
     property bool running: false
     function pump() {
         if (svc.running || svc.queue.length === 0)

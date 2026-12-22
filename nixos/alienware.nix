@@ -64,9 +64,24 @@ let
       mainProgram = "alienwarectl";
     };
   };
+
+  # Replays the card's last keyboard/chassis lighting at login and after each
+  # resume (the controllers forget it). Reads ~/.config/ryoku/plugins.json.
+  lightingRestore = pkgs.writeShellApplication {
+    name = "alienware-lighting-restore";
+    runtimeInputs = [ pkgs.python3 pkgs.glib alienwarectl ];
+    text = ''exec python3 -I ${../bin/alienware-lighting-restore} "$@"'';
+  };
 in
 {
-  environment.systemPackages = [ alienwarectl ];
+  options.services.alienware-lighting-restore.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Restore the Alienware card's keyboard and chassis lighting at login and after resume.";
+  };
+
+  config = lib.mkMerge [ {
+  environment.systemPackages = [ alienwarectl lightingRestore ];
   services.dbus.packages = [ alienwarectl ];
   services.udev.packages = [ alienwarectl ];
   systemd.packages = [ alienwarectl ];
@@ -78,4 +93,18 @@ in
     config.hardware.nvidia.package.bin;
 
   services.fwupd.enable = true;
+  }
+  (lib.mkIf config.services.alienware-lighting-restore.enable {
+    systemd.user.services.alienware-lighting-restore = {
+      description = "Restore Alienware keyboard and chassis lighting after login and resume";
+      wantedBy = [ "graphical-session.target" ];
+      partOf = [ "graphical-session.target" ];
+      after = [ "graphical-session.target" ];
+      serviceConfig = {
+        ExecStart = "${lightingRestore}/bin/alienware-lighting-restore --watch";
+        Restart = "on-failure";
+        RestartSec = 10;
+      };
+    };
+  }) ];
 }

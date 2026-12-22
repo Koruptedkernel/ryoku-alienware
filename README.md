@@ -64,6 +64,17 @@ lighting colour list.
 Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
 on NixOS, Orpheus bar style.
 
+## Lighting after reboot and resume
+
+The keyboard and chassis controllers forget their colours on power-off and
+sometimes on resume. The card saves the last lighting commands it ran
+(settings `restoreKbd`, `restoreRgb`, `restoreRgbBrightness`), and the NixOS
+module's user service `alienware-lighting-restore` replays them at login and
+after every resume (it watches logind's PrepareForSleep). Turn it off per
+user with the card setting "Restore lighting after boot and resume", or
+system-wide with `services.alienware-lighting-restore.enable = false;`.
+Run `alienware-lighting-restore` by hand to replay once.
+
 ## More Alienware models
 
 `tools/alienware-lighting-probe` discovers and maps an Alienware laptop's keyboard lighting

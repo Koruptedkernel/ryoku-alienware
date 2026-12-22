@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Replay the Alienware card's last lighting after login, boot and resume.
+
+Reads the card's saved commands from ~/.config/ryoku/plugins.json (read only;
+the card writes them through pluginApi.saveSetting) and runs them through
+alienwarectl. With --watch it stays running and replays after every resume
+(logind PrepareForSleep false, via gdbus monitor).
+
+  alienware-lighting-restore           replay once
+  alienware-lighting-restore --watch   replay now, then after each resume
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "ryoku", "plugins.json")
+
+
+def log(msg):
+    print(msg, flush=True)
+
+
+def settings():
+    try:
+        with open(CONF) as f:
+            return (json.load(f).get("alienware") or {}).get("settings") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def argv(s, key):
+    try:
+        v = json.loads(s.get(key) or "null")
+    except ValueError:
+        return None
+    if isinstance(v, list) and v and all(isinstance(x, str) for x in v) and v[0] in ("kbd", "rgb"):
+        return v
+    return None
+
+
+def ctl(args):
+    try:
+        out = subprocess.run(["alienwarectl", *args], capture_output=True, text=True, timeout=30)
+        return json.loads(out.stdout or "{}").get("ok", False), (out.stdout + out.stderr).strip()[:200]
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return False, str(e)
+
+
+def replay():
+    s = settings()
+    if s.get("restoreOnResume", True) is False:
+        log("restore is off in the card settings")
+        return True
+    steps = []
+    kbd = argv(s, "restoreKbd")
+    if kbd:
+        if kbd[1] != "effect":
+            steps.append((["kbd", "effect", "none", "0"], True))  # optional: needs the effect patch
+        steps.append((kbd, False))
+    for key in ("restoreRgbBrightness", "restoreRgb"):
+        a = argv(s, key)
+        if a:
+            steps.append((a, False))
+    if not steps:
+        log("nothing saved yet (use the card once)")
+        return True
+    ok_all = True
+    for a, optional in steps:
+        ok, msg = ctl(a)
+        if not ok and not optional:
+            ok_all = False
+            log("failed: alienwarectl %s: %s" % (" ".join(a[:3]), msg))
+    if ok_all:
+        log("restored: " + ", ".join(" ".join(a[:3])[:40] for a, o in steps if not o))
+    return ok_all
+
+
+def replay_with_retry(tries=12, delay=5):
+    # Right after boot or resume the daemon or the USB device may not be back yet,
+    # and polkit may refuse while the session is inactive (lock screen).
+    for i in range(tries):
+        if replay():
+            return
+        time.sleep(delay)
+    log("giving up until the next resume")
+
+
+def watch():
+    replay_with_retry()
+    cmd = ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1",
+           "--object-path", "/org/freedesktop/login1"]
+    while True:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True)
+        for line in p.stdout:
+            if "PrepareForSleep" in line and "false" in line:
+                time.sleep(2)
+                replay_with_retry()
+        p.wait()
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    if "--watch" in sys.argv[1:]:
+        watch()
+    else:
+        sys.exit(0 if replay() else 1)
