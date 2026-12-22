@@ -18,8 +18,8 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
   They use the keyboard colour; highlights return with Static. On the m18 R2
   dual-wave and laser freeze the animation, so the card leaves them out.
 - **Keyboards:** upstream supports the x15 R2 (Darfon 0d62:babc). The NixOS
-  module here adds the m18 R2 (0d62:aab1, same protocol); its key map is in
-  `docs/KEYMAP-m18r2.txt`.
+  module here finds any Darfon AlienFX APIv5 keyboard by its HID descriptor
+  (m18 R2: 0d62:aab1); key maps are in `profiles/` and `docs/KEYMAP-m18r2.txt`.
 
 ## What it runs, reads and writes
 
@@ -63,3 +63,9 @@ lighting colour list.
 
 Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
 on NixOS, Orpheus bar style.
+
+## More Alienware models
+
+`tools/alienware-lighting-probe` discovers and maps an Alienware laptop's keyboard lighting
+and tests its firmware effects, then writes a profile under `profiles/`. Known profiles:
+x15 R2 (upstream), m18 R2. See [CONTRIBUTING.md](CONTRIBUTING.md) to add yours.

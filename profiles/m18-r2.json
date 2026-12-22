@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "model": "Alienware m18 R2",
+  "bios": "1.25.0",
+  "date": "2026-12-21",
+  "method": "manual, the same tests tools/alienware-lighting-probe automates: x15 row pattern, landmarks, wide-key pairs, numpad column/row probes",
+  "keyboard": {
+    "vid": "0d62",
+    "pid": "aab1",
+    "protocol": "alienfx-v5",
+    "keyCount": 136,
+    "descriptor": "0689ff0910a101855a0901150026ff0075089510b100c00689ff09cca10185cc0901150026ff007508953fb100c0",
+    "baseline": "x15-r2",
+    "keys": {
+      "0": "esc",
+      "1": "f1",
+      "2": "f2",
+      "3": "f3",
+      "4": "f4",
+      "5": "f5",
+      "6": "f6",
+      "7": "f7",
+      "8": "f8",
+      "9": "f9",
+      "10": "f10",
+      "11": "f11",
+      "12": "f12",
+      "13": "home",
+      "14": "end",
+      "15": "del",
+      "16": "volmute",
+      "17": "voldown",
+      "18": "volup",
+      "19": "micmute",
+      "20": "grave",
+      "21": "1",
+      "22": "2",
+      "23": "3",
+      "24": "4",
+      "25": "5",
+      "26": "6",
+      "27": "7",
+      "28": "8",
+      "29": "9",
+      "30": "0",
+      "31": "minus",
+      "32": "equals",
+      "34": "backspace",
+      "36": "kp_numlock",
+      "37": "kp_slash",
+      "38": "kp_asterisk",
+      "39": "kp_minus",
+      "40": "tab",
+      "42": "q",
+      "43": "w",
+      "44": "e",
+      "45": "r",
+      "46": "t",
+      "47": "y",
+      "48": "u",
+      "49": "i",
+      "50": "o",
+      "51": "p",
+      "52": "lbracket",
+      "53": "rbracket",
+      "55": "backslash",
+      "56": "kp_7",
+      "57": "kp_8",
+      "58": "kp_9",
+      "59": "kp_plus",
+      "60": "caps",
+      "62": "a",
+      "63": "s",
+      "64": "d",
+      "65": "f",
+      "66": "g",
+      "67": "h",
+      "68": "j",
+      "69": "k",
+      "70": "l",
+      "71": "semicolon",
+      "72": "quote",
+      "74": "enter",
+      "76": "kp_4",
+      "77": "kp_5",
+      "78": "kp_6",
+      "80": "lshift",
+      "83": "z",
+      "84": "x",
+      "85": "c",
+      "86": "v",
+      "87": "b",
+      "88": "n",
+      "89": "m",
+      "90": "comma",
+      "91": "period",
+      "92": "slash",
+      "94": "rshift",
+      "96": "kp_1",
+      "97": "kp_2",
+      "98": "kp_3",
+      "99": "kp_enter",
+      "100": "lctrl",
+      "101": "fn",
+      "102": "lsuper",
+      "104": "lalt",
+      "109": "rsuper",
+      "111": "ralt",
+      "112": "rctrl",
+      "114": "up",
+      "117": "kp_0",
+      "118": "kp_dot",
+      "133": "left",
+      "134": "down",
+      "135": "right"
+    },
+    "secondLed": {
+      "34": 35,
+      "60": 61,
+      "80": 81,
+      "102": 103,
+      "59": 79,
+      "99": 119
+    },
+    "holes": [
+      116
+    ],
+    "verified": {
+      "rows": true,
+      "landmarks": true,
+      "wideKeys": true,
+      "extras": "column and row probes"
+    },
+    "notes": "x15 pageup/pagedown (114/134) are Up/Down; 116 is the Right arrow's spot but its LED is 135"
+  },
+  "effects": {
+    "breathing": {
+      "type": 2,
+      "result": "works",
+      "notes": "tempo 10 ~5 s smooth; 128 ~3 s; 255 ~2 s abrupt"
+    },
+    "wave": {
+      "type": 3,
+      "result": "works",
+      "notes": "curved band right to left"
+    },
+    "dual-wave": {
+      "type": 4,
+      "result": "freezes",
+      "notes": "cyan+magenta tempo 64"
+    },
+    "pulse": {
+      "type": 8,
+      "result": "works",
+      "notes": "hard flash; tempo 5 ~1/s"
+    },
+    "mixed-pulse": {
+      "type": 9,
+      "result": "works",
+      "notes": "alternates two colours"
+    },
+    "night-rider": {
+      "type": 10,
+      "result": "works",
+      "notes": "sweeping band, a bit blocky"
+    },
+    "laser": {
+      "type": 11,
+      "result": "freezes",
+      "notes": "cyan tempo 64"
+    }
+  },
+  "chassis": {
+    "vid": "187c",
+    "pid": "0551",
+    "regions": [
+      "power",
+      "logo",
+      "ring-top",
+      "ring-bottom"
+    ]
+  },
+  "platform": {
+    "profiles": [
+      "cool",
+      "quiet",
+      "balanced",
+      "balanced-performance",
+      "performance",
+      "custom"
+    ],
+    "hwmon": [
+      "alienware_wmi",
+      "dell_smm",
+      "dell_ddv"
+    ]
+  }
+}

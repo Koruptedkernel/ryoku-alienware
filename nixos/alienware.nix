@@ -37,22 +37,12 @@ let
     # (breathing, wave, dual-wave, pulse, mixed-pulse, night-rider, laser),
     # frame layout from T-Troll/alien-tools; through the root daemon with the
     # set-keyboard polkit action, like the other keyboard writes.
-    patches = [ ./patches/kbd-effect.patch ];
+    #
+    # kbd-discover-v5: find any Darfon AlienFX APIv5 keyboard by its report
+    # descriptor (vendor page + feature report 0xcc), as alien-tools does,
+    # instead of only the x15 R2's 0d62:babc (the m18 R2 is 0d62:aab1).
+    patches = [ ./patches/kbd-effect.patch ./patches/kbd-discover-v5.patch ];
 
-    # m18 R2 per-key keyboard: Darfon 0d62:aab1, same AlienFX APIv5 interface
-    # (vendor page 0xff89, 64-byte feature report 0xcc) as the x15 R2's
-    # 0d62:babc that upstream supports. Fall back to it when babc is absent.
-    # The wire key map is upstream's x15 one; per-key positions on the m18
-    # still need mapping with `alienwarectl kbd identify <idx>`.
-    postPatch = ''
-      substituteInPlace helper/internal/kbd/discover.go \
-        --replace-fail 'info, err := findDevice(DefaultVendorID, DefaultProductID)
-	if err != nil {' 'info, err := findDevice(DefaultVendorID, DefaultProductID)
-	if err != nil {
-		info, err = findDevice(DefaultVendorID, 0xaab1)
-	}
-	if err != nil {'
-    '';
 
     postInstall = ''
       cd "$src/packaging"

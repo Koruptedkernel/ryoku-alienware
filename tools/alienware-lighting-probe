@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""alienware-lighting-probe: discover, map and test Alienware keyboard lighting.
+
+Builds a machine profile (profiles/<model>.json) so others can add support for
+their Alienware laptop. It automates the tests used to map the m18 R2:
+
+  detect   hardware facts: model, BIOS, lighting HID devices and their report
+           descriptors, alienwarectl status (read only, nothing is written)
+  map      keyboard key map, starting from a known baseline (default x15 R2):
+             1. row pattern  - each baseline row in its own colour, unknown
+                               indices white
+             2. landmarks    - a few named keys lit, everything else dark
+             3. labels       - keys that differ between models (navigation,
+                               media, modifiers) lit one by one to confirm
+                               or correct their names
+             4. wide keys    - two-LED keys, first LED red, second blue
+             5. extras       - unknown indices probed block by block, then
+                               one by one, asking what lit
+  effects  firmware effects (needs `alienwarectl kbd effect`): each effect is
+           started, you say whether it animates; a frozen effect is cleared
+  all      detect + map + effects, then writes the profile
+
+Everything goes through `alienwarectl` (its root daemon and polkit), so this
+script needs no root and never opens a device itself. It only writes the
+profile file you name. On exit, Ctrl-C included, it clears any effect and
+paints the keyboard one plain colour (--restore, default cyan 00ffff).
+
+Have a second keyboard handy: a lighting controller that rejects a command
+can stop the built-in keyboard until the effect is cleared or the machine
+reboots (it never happened while mapping the m18 R2, but it's the same USB
+interface the keyboard types through).
+
+Usage:
+  tools/alienware-lighting-probe detect
+  tools/alienware-lighting-probe all --out profiles/my-model.json
+  tools/alienware-lighting-probe map --baseline profiles/x15-r2.json
+"""
+
+import argparse
+import atexit
+import datetime
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+DEFAULT_BASELINE = os.path.join(REPO, "profiles", "x15-r2.json")
+
+RED, GREEN, BLUE, YELLOW = "ff0000", "00ff00", "0000ff", "ffff00"
+MAGENTA, CYAN, ORANGE, WHITE, OFF = "ff00ff", "00ffff", "ff8000", "ffffff", "000000"
+DIM = "303030"
+ROW_COLOURS = [("red", RED), ("yellow", YELLOW), ("green", GREEN),
+               ("cyan", CYAN), ("blue", BLUE), ("magenta", MAGENTA)]
+LANDMARKS = ["esc", "f1", "f6", "f12", "grave", "5", "0", "backspace", "tab", "t",
+             "p", "caps", "g", "l", "enter", "lshift", "b", "slash", "rshift",
+             "lctrl", "lalt", "ralt", "rctrl"]
+# Baseline keys whose label tends to change between models; each is lit alone
+# so the contributor can confirm or rename it (the m18 R2's pageup/pagedown
+# positions are Up/Down).
+CHECK_LABELS = ["home", "end", "del", "volmute", "voldown", "volup", "micmute",
+                "pageup", "pagedown", "left", "right", "up", "down", "fn",
+                "lsuper", "rsuper", "backslash", "prtsc", "ins"]
+EFFECTS = [  # name, type, colours, tempo used for the test
+    ("breathing", 2, 1, 10), ("wave", 3, 1, 64), ("dual-wave", 4, 2, 64),
+    ("pulse", 8, 1, 5), ("mixed-pulse", 9, 2, 5), ("night-rider", 10, 1, 64),
+    ("laser", 11, 1, 64),
+]
+
+state = {"key_last": 135, "restore": CYAN, "touched": False, "effects_ok": None}
+
+
+# ---------------------------------------------------------------- helpers
+
+def say(msg=""):
+    print(msg, flush=True)
+
+
+def ask(prompt, default=""):
+    try:
+        ans = input(prompt + (" [%s] " % default if default else " ")).strip()
+    except EOFError:
+        ans = ""
+    return ans or default
+
+
+def yes(prompt, default="y"):
+    return ask(prompt + " (y/n)", default).lower().startswith("y")
+
+
+def awctl(*args, check=True):
+    """Run alienwarectl, return parsed JSON (or {"ok": False, ...})."""
+    try:
+        out = subprocess.run(["alienwarectl", *args], capture_output=True, text=True, timeout=30)
+    except FileNotFoundError:
+        sys.exit("alienwarectl is not installed (see README: the NixOS module, or omarchy-alienware-bin on Arch)")
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout"}
+    try:
+        data = json.loads(out.stdout or "{}")
+    except json.JSONDecodeError:
+        data = {"ok": False, "error": (out.stdout + out.stderr).strip()[:300]}
+    if check and not data.get("ok", False):
+        say("  alienwarectl %s: %s" % (" ".join(args[:2]), data.get("error", "failed")))
+    return data
+
+
+def paint(colours):
+    """colours: {index: hex}; every other index is turned off."""
+    state["touched"] = True
+    pairs = ",".join("%d=%s" % (i, colours.get(i, OFF)) for i in range(state["key_last"] + 1))
+    return awctl("kbd", "set-map", pairs).get("ok", False)
+
+
+def restore():
+    if not state["touched"]:
+        return
+    if state["effects_ok"]:
+        awctl("kbd", "effect", "none", "0", check=False)
+    awctl("kbd", "set-all", state["restore"], check=False)
+    state["touched"] = False
+    say("\nKeyboard restored to %s." % state["restore"])
+
+
+def read(path, binary=False):
+    try:
+        with open(path, "rb" if binary else "r") as f:
+            return f.read() if binary else f.read().strip()
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------- detect
+
+def decode_descriptor(d):
+    """Short-item walk: (usage page, report id, kind, count) for each main item."""
+    items, page, report, count = [], 0, 0, 0
+    i = 0
+    while i < len(d):
+        prefix = d[i]
+        if prefix == 0xFE:
+            i += 3 + (d[i + 1] if i + 1 < len(d) else 0)
+            continue
+        size = [0, 1, 2, 4][prefix & 3]
+        v = int.from_bytes(d[i + 1:i + 1 + size], "little")
+        tag = prefix & 0xFC
+        if tag == 0x04:
+            page = v
+        elif tag == 0x84:
+            report = v
+        elif tag == 0x94:
+            count = v
+        elif tag in (0x80, 0x90, 0xB0):
+            items.append({"page": "0x%04x" % page, "report": "0x%02x" % report,
+                          "kind": {0x80: "input", 0x90: "output", 0xB0: "feature"}[tag], "count": count})
+        i += 1 + size
+    return items
+
+
+def hid_devices():
+    out = []
+    base = "/sys/class/hidraw"
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        dev = os.path.join(base, name, "device")
+        uevent = read(os.path.join(dev, "uevent")) or ""
+        m = re.search(r"HID_ID=\w+:0*([0-9A-Fa-f]{1,4}):0*([0-9A-Fa-f]{1,4})", uevent)
+        if not m:
+            continue
+        vid, pid = m.group(1).lower().zfill(4), m.group(2).lower().zfill(4)
+        if vid not in ("0d62", "187c"):
+            continue
+        nm = re.search(r"HID_NAME=(.*)", uevent)
+        desc = read(os.path.join(dev, "report_descriptor"), binary=True) or b""
+        items = decode_descriptor(desc)
+        v5 = vid == "0d62" and any(it["kind"] == "feature" and it["report"] == "0xcc"
+                                   and int(it["page"], 16) >= 0xFF00 for it in items)
+        out.append({"node": "/dev/" + name, "vid": vid, "pid": pid, "name": nm.group(1) if nm else "",
+                    "descriptor": desc.hex(), "vendorItems": [it for it in items if int(it["page"], 16) >= 0xFF00],
+                    "alienfxV5Keyboard": v5})
+    return out
+
+
+def detect(profile):
+    dmi = "/sys/class/dmi/id"
+    profile["model"] = read(os.path.join(dmi, "product_name")) or "unknown"
+    profile["boardName"] = read(os.path.join(dmi, "board_name"))
+    profile["bios"] = read(os.path.join(dmi, "bios_version"))
+    profile["date"] = datetime.date.today().isoformat()
+    say("Model: %s  (BIOS %s)" % (profile["model"], profile["bios"]))
+
+    devs = hid_devices()
+    profile.setdefault("hid", devs)
+    for d in devs:
+        role = "per-key keyboard (AlienFX APIv5)" if d["alienfxV5Keyboard"] else (
+            "chassis lighting (AW-ELC)" if d["vid"] == "187c" else "Darfon keyboard, no APIv5 lighting interface")
+        say("  %s %s:%s %-28s %s" % (d["node"], d["vid"], d["pid"], d["name"][:28], role))
+    if not devs:
+        say("  no Darfon (0d62) or Alienware (187c) HID devices found")
+
+    plat = {}
+    plat["profiles"] = (read("/sys/firmware/acpi/platform_profile_choices") or "").split()
+    hw = []
+    for h in sorted(os.listdir("/sys/class/hwmon")) if os.path.isdir("/sys/class/hwmon") else []:
+        n = read("/sys/class/hwmon/%s/name" % h)
+        if n and ("alien" in n or "dell" in n):
+            hw.append(n)
+    plat["hwmon"] = hw
+    profile["platform"] = plat
+    say("  platform profiles: %s" % (" ".join(plat["profiles"]) or "none"))
+    say("  Dell/Alienware hwmon: %s" % (" ".join(hw) or "none"))
+
+    if shutil.which("alienwarectl"):
+        kbd = awctl("kbd", "status", check=False)
+        rgb = awctl("rgb", "status", check=False)
+        say("  alienwarectl kbd: %s" % ("present, %s keys" % kbd.get("keyCount") if kbd.get("present")
+                                        else kbd.get("error", "not present")))
+        say("  alienwarectl rgb: %s" % ("%d regions" % len(rgb.get("regions", [])) if rgb.get("ok")
+                                        else rgb.get("error", "not available")))
+        kb = next((d for d in devs if d["alienfxV5Keyboard"]), None)
+        profile["keyboard"] = {"vid": kb["vid"] if kb else None, "pid": kb["pid"] if kb else None,
+                               "protocol": "alienfx-v5" if kb else None,
+                               "descriptor": kb["descriptor"] if kb else None,
+                               "keyCount": kbd.get("keyCount")}
+        if rgb.get("ok"):
+            dev = rgb.get("device", {})
+            profile["chassis"] = {"vid": dev.get("vendorId", "").replace("0x", ""),
+                                  "pid": dev.get("productId", "").replace("0x", ""),
+                                  "regions": [r.get("id") for r in rgb.get("regions", [])]}
+        if kbd.get("keyCount"):
+            state["key_last"] = int(kbd["keyCount"]) - 1
+        return bool(kbd.get("present"))
+    say("  alienwarectl not installed: only the read-only facts above")
+    return False
+
+
+# ---------------------------------------------------------------- map
+
+def load_baseline(path):
+    with open(path) as f:
+        b = json.load(f)
+    keys = {int(k): v for k, v in b["keyboard"]["keys"].items()}
+    second = {int(k): int(v) for k, v in b["keyboard"].get("secondLed", {}).items()}
+    return b.get("model", path), keys, second
+
+
+def row_of(i):
+    return i // 20
+
+
+def map_keyboard(profile, baseline_path):
+    name, keys, second = load_baseline(baseline_path)
+    say("\n== Key map, starting from the %s map ==" % name)
+    known = set(keys) | set(second.values())
+    result = {"baseline": os.path.splitext(os.path.basename(baseline_path))[0],
+              "keys": {}, "secondLed": {}, "holes": [], "verified": {}}
+
+    # 1. rows
+    rows = sorted({row_of(i) for i in keys})
+    colours = {}
+    legend = []
+    for n, r in enumerate(rows):
+        cname, c = ROW_COLOURS[n % len(ROW_COLOURS)]
+        members = [keys[i] for i in sorted(keys) if row_of(i) == r]
+        legend.append("  %-8s %s ... %s" % (cname, members[0], members[-1]))
+        for i in keys:
+            if row_of(i) == r:
+                colours[i] = c
+        for i, s2 in second.items():
+            if row_of(i) == r:
+                colours[s2] = c
+    for i in range(state["key_last"] + 1):
+        if i not in known:
+            colours[i] = WHITE
+    paint(colours)
+    say("Step 1: each %s row has its own colour; indices it doesn't use are WHITE." % name)
+    say("\n".join(legend))
+    rows_ok = yes("Does every lit key show its row's colour (white keys aside)?")
+    result["verified"]["rows"] = rows_ok
+    white = ask("Which keys are white? (e.g. 'numpad', 'none')", "none")
+    result["verified"]["whiteKeys"] = white
+
+    # 2. landmarks
+    lm = [k for k in LANDMARKS if k in keys.values()]
+    inv = {v: i for i, v in keys.items()}
+    lit = {inv[k]: WHITE for k in lm}
+    for k in lm:
+        if inv[k] in second:
+            lit[second[inv[k]]] = WHITE
+    paint(lit)
+    say("\nStep 2: only these keys should be lit white:\n  " + ", ".join(lm))
+    lm_ok = yes("Exactly those keys lit (wide ones fully)?")
+    result["verified"]["landmarks"] = lm_ok
+    if not lm_ok:
+        result["verified"]["landmarkNotes"] = ask("Which ones are wrong or missing?")
+
+    # 3. labels of keys that differ between models
+    renames = {}
+    check = [inv[k] for k in CHECK_LABELS if k in inv]
+    if check:
+        say("\nStep 3: %d keys whose labels differ between models, one at a time." % len(check))
+        say("Enter = the name is right; otherwise type what's printed on the lit key.")
+        for i in check:
+            lit = {i: WHITE}
+            if i in second:
+                lit[second[i]] = WHITE
+            paint(lit)
+            lab = ask("  lit key should be '%s':" % keys[i]).lower().replace(" ", "_")
+            if lab and lab != keys[i]:
+                renames[i] = lab
+        result["verified"]["labels"] = {str(i): {"baseline": keys[i], "here": v} for i, v in renames.items()} or True
+
+    # 4. wide keys
+    if second:
+        lit = {}
+        for i, s2 in second.items():
+            lit[i], lit[s2] = RED, BLUE
+        paint(lit)
+        say("\nStep 4: wide keys with two LEDs, first RED, second BLUE: " +
+            ", ".join(keys[i] for i in second))
+        wide_ok = yes("Does each show red on one side and blue on the other?")
+        result["verified"]["wideKeys"] = wide_ok
+        if not wide_ok:
+            result["verified"]["wideKeyNotes"] = ask("What did you see instead?")
+
+    if rows_ok and lm_ok:
+        result["keys"] = {i: renames.get(i, v) for i, v in keys.items()}
+        result["secondLed"] = dict(second) if result["verified"].get("wideKeys", True) else {}
+        unknown = [i for i in range(state["key_last"] + 1) if i not in known]
+    else:
+        say("\nThe baseline doesn't fit this keyboard, so every index gets probed one at a time.")
+        unknown = list(range(state["key_last"] + 1))
+        known = set()
+
+    # 5. extras: block by block, then one by one
+    say("\nStep 5: finding keys the baseline doesn't know (%d indices)." % len(unknown))
+    say("For each key that lights, type what's printed on it (e.g. kp_7, up, prtsc).")
+    say("Enter = nothing lit. A label you already gave = that key's second LED.")
+    labels = {v: i for i, v in result["keys"].items()}
+    for block in sorted({row_of(i) for i in unknown}):
+        cands = [i for i in unknown if row_of(i) == block]
+        paint({i: WHITE for i in cands})
+        if not yes("\nBlock %d (indices %d-%d): did ANY key light up?" % (block, cands[0], cands[-1]), "n"):
+            result["holes"] += cands
+            continue
+        for i in cands:
+            paint({i: WHITE})
+            lab = ask("  index %3d lit:" % i).lower().replace(" ", "_")
+            if not lab:
+                result["holes"].append(i)
+            elif lab in labels:
+                result["secondLed"][labels[lab]] = i
+                say("    -> second LED of %s" % lab)
+            else:
+                result["keys"][i] = lab
+                labels[lab] = i
+
+    profile.setdefault("keyboard", {}).update({
+        "baseline": result["baseline"],
+        "keys": {str(i): v for i, v in sorted(result["keys"].items())},
+        "secondLed": {str(i): v for i, v in sorted(result["secondLed"].items())},
+        "holes": sorted(result["holes"]),
+        "verified": result["verified"],
+    })
+    say("\nMapped %d keys, %d second LEDs, %d holes." %
+        (len(result["keys"]), len(result["secondLed"]), len(result["holes"])))
+
+
+# ---------------------------------------------------------------- effects
+
+def test_effects(profile):
+    say("\n== Firmware effects ==")
+    probe = awctl("kbd", "effect", "none", "0", check=False)
+    if not probe.get("ok"):
+        say("`alienwarectl kbd effect` isn't available here (needs this repo's module/patch): skipped.")
+        profile["effects"] = {"skipped": probe.get("error", "kbd effect unavailable")}
+        return
+    state["effects_ok"] = True
+    out = {}
+    for name, etype, ncol, tempo in EFFECTS:
+        cols = [CYAN, MAGENTA][:ncol]
+        state["touched"] = True
+        r = awctl("kbd", "effect", name, str(tempo), *cols)
+        if not r.get("ok"):
+            out[name] = {"type": etype, "result": "error", "notes": r.get("error", "")}
+            continue
+        say("\n%s (cyan%s, tempo %d) is running." % (name, " + magenta" if ncol == 2 else "", tempo))
+        ans = ask("  [w]orks / [f]rozen / [n]othing changed?", "w").lower()[:1]
+        res = {"w": "works", "f": "freezes", "n": "no-change"}.get(ans, "works")
+        notes = ask("  Notes (speed, direction, smoothness; Enter to skip):")
+        out[name] = {"type": etype, "tempo": tempo, "result": res, **({"notes": notes} if notes else {})}
+        awctl("kbd", "effect", "none", "0", check=False)
+        awctl("kbd", "set-all", state["restore"], check=False)
+        if res == "freezes" and not yes("  Cleared it: is the keyboard plain %s and typing again?" % state["restore"]):
+            say("  Stopping the effect tests. A reboot clears a stuck controller.")
+            out[name]["notes"] = (out[name].get("notes", "") + " ; did not recover").strip(" ;")
+            break
+    profile["effects"] = out
+
+
+# ---------------------------------------------------------------- main
+
+def slug(model):
+    s = re.sub(r"^alienware\s+", "", (model or "unknown").lower())
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-") or "unknown"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("command", choices=["detect", "map", "effects", "all"])
+    ap.add_argument("--baseline", default=DEFAULT_BASELINE, help="known profile to start mapping from")
+    ap.add_argument("--out", help="profile file to write (default profiles/<model>.json in this repo)")
+    ap.add_argument("--restore", default=CYAN, help="colour to leave the keyboard in (hex)")
+    ap.add_argument("--contributor", help="optional name for the profile")
+    a = ap.parse_args()
+    state["restore"] = a.restore.lstrip("#").lower()
+
+    atexit.register(restore)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+
+    profile = {"schema": 1, "method": "tools/alienware-lighting-probe"}
+    if a.contributor:
+        profile["contributor"] = a.contributor
+    say("== Detect ==")
+    has_kbd = detect(profile)
+    if a.command == "detect":
+        print(json.dumps(profile, indent=2))
+        return
+    if not has_kbd:
+        sys.exit("\nNo AlienFX APIv5 keyboard reachable through alienwarectl; nothing to map.\n"
+                 "Share the detect output above in an issue so support can be added.")
+    say("\nThe next steps change the keyboard's lighting. Keep a second keyboard handy.")
+    if not yes("Continue?"):
+        return
+    try:
+        if a.command in ("map", "all"):
+            map_keyboard(profile, a.baseline)
+        if a.command in ("effects", "all"):
+            test_effects(profile)
+    except KeyboardInterrupt:
+        say("\nInterrupted; writing what was gathered so far.")
+    out = a.out or os.path.join(REPO, "profiles", slug(profile.get("model")) + ".json")
+    if os.path.exists(out) and not yes("%s exists. Overwrite?" % out, "n"):
+        out = out.replace(".json", "-%s.json" % datetime.date.today().isoformat())
+    with open(out, "w") as f:
+        json.dump(profile, f, indent=2)
+        f.write("\n")
+    say("\nProfile written: %s" % out)
+    say("Please open a pull request with it (see CONTRIBUTING.md), or attach it to an issue.")
+
+
+if __name__ == "__main__":
+    main()

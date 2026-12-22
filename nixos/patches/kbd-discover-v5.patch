@@ -1,0 +1,148 @@
+diff --git a/helper/internal/hidraw/hidraw.go b/helper/internal/hidraw/hidraw.go
+index 2f4a871..178cdb1 100644
+--- a/helper/internal/hidraw/hidraw.go
++++ b/helper/internal/hidraw/hidraw.go
+@@ -268,3 +268,71 @@ func FindOneByVIDPID(vid, pid uint16) (DevInfo, error) {
+ 	}
+ 	return matches[0], nil
+ }
++
++// FindAlienFXV5 lists Darfon (0x0d62) hidraw nodes whose report descriptor
++// declares feature report 0xcc under a vendor usage page (0xff00-0xffff): the
++// AlienFX APIv5 per-key keyboard interface. Same rule alien-tools uses (Darfon
++// + usage 0xcc), so new Alienware keyboards work without a product ID list.
++func FindAlienFXV5() ([]DevInfo, error) {
++	const class = "/sys/class/hidraw"
++	entries, err := os.ReadDir(class)
++	if err != nil {
++		return nil, newError(CodeIO, "hidraw: cannot read %s: %s", class, err.Error())
++	}
++	var matches []DevInfo
++	for _, e := range entries {
++		data, err := os.ReadFile(filepath.Join(class, e.Name(), "device", "uevent"))
++		if err != nil {
++			continue
++		}
++		info, ok := parseUevent(string(data))
++		if !ok || info.Vendor != 0x0d62 {
++			continue
++		}
++		desc, err := os.ReadFile(filepath.Join(class, e.Name(), "device", "report_descriptor"))
++		if err != nil || !hasVendorFeature(desc, 0xcc) {
++			continue
++		}
++		info.Path = filepath.Join("/dev", e.Name())
++		matches = append(matches, info)
++	}
++	sort.Slice(matches, func(i, j int) bool { return nodeLess(matches[i].Path, matches[j].Path) })
++	return matches, nil
++}
++
++// hasVendorFeature walks HID short items: true when a Feature main item is
++// declared while the global usage page is a vendor page and the report ID is id.
++func hasVendorFeature(d []byte, id uint8) bool {
++	var page uint32
++	var report uint32
++	for i := 0; i < len(d); {
++		prefix := d[i]
++		if prefix == 0xfe { // long item
++			if i+1 >= len(d) {
++				return false
++			}
++			i += 3 + int(d[i+1])
++			continue
++		}
++		size := []int{0, 1, 2, 4}[prefix&0x03]
++		if i+1+size > len(d) {
++			return false
++		}
++		var v uint32
++		for k := 0; k < size; k++ {
++			v |= uint32(d[i+1+k]) << (8 * k)
++		}
++		switch prefix & 0xfc {
++		case 0x04:
++			page = v
++		case 0x84:
++			report = v
++		case 0xb0:
++			if page >= 0xff00 && page <= 0xffff && report == uint32(id) {
++				return true
++			}
++		}
++		i += 1 + size
++	}
++	return false
++}
+diff --git a/helper/internal/hidraw/v5_test.go b/helper/internal/hidraw/v5_test.go
+new file mode 100644
+index 0000000..874d4a7
+--- /dev/null
++++ b/helper/internal/hidraw/v5_test.go
+@@ -0,0 +1,24 @@
++package hidraw
++
++import "testing"
++
++// The m18 R2 keyboard (0d62:aab1) descriptor head: vendor page 0xff89,
++// report 0x5a feature, report 0xcc feature (63 bytes).
++func TestHasVendorFeature(t *testing.T) {
++	d := []byte{
++		0x06, 0x89, 0xff, 0x09, 0x10, 0xa1, 0x01, 0x85, 0x5a, 0x09, 0x01, 0x15, 0x00,
++		0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x10, 0xb1, 0x00, 0xc0,
++		0x06, 0x89, 0xff, 0x09, 0xcc, 0xa1, 0x01, 0x85, 0xcc, 0x09, 0x01, 0x15, 0x00,
++		0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x3f, 0xb1, 0x00, 0xc0,
++		0x05, 0x01, 0x09, 0x06, 0xa1, 0x01, 0x85, 0x01, 0xc0,
++	}
++	if !hasVendorFeature(d, 0xcc) {
++		t.Fatal("0xcc feature under vendor page not found")
++	}
++	if hasVendorFeature(d, 0x01) {
++		t.Fatal("report 1 is not a vendor feature")
++	}
++	if hasVendorFeature([]byte{0x05, 0x01, 0x85, 0xcc, 0xb1, 0x00}, 0xcc) {
++		t.Fatal("feature under the generic desktop page must not match")
++	}
++}
+diff --git a/helper/internal/kbd/discover.go b/helper/internal/kbd/discover.go
+index a23a9d3..76d2498 100644
+--- a/helper/internal/kbd/discover.go
++++ b/helper/internal/kbd/discover.go
+@@ -11,12 +11,18 @@ const DeviceEnv = "ALIENWARECTL_KBD_DEVICE"
+ 
+ var findDevice = hidraw.FindOneByVIDPID
+ 
++var findV5 = hidraw.FindAlienFXV5
++
+ func discover() (hidraw.DevInfo, error) {
+ 	info, err := findDevice(DefaultVendorID, DefaultProductID)
+-	if err != nil {
+-		return hidraw.DevInfo{}, newError(CodeNoDevice, "%s", err.Error())
++	if err == nil {
++		return info, nil
++	}
++	// Any other Darfon AlienFX APIv5 keyboard (m18 R2 0d62:aab1, ...).
++	if found, ferr := findV5(); ferr == nil && len(found) > 0 {
++		return found[0], nil
+ 	}
+-	return info, nil
++	return hidraw.DevInfo{}, newError(CodeNoDevice, "%s", err.Error())
+ }
+ 
+ func devicePath() (string, error) {
+diff --git a/helper/internal/kbd/discover_test.go b/helper/internal/kbd/discover_test.go
+index 0d38e76..6f1f8b3 100644
+--- a/helper/internal/kbd/discover_test.go
++++ b/helper/internal/kbd/discover_test.go
+@@ -11,7 +11,10 @@ func withFindDevice(t *testing.T, fn func(vid, pid uint16) (hidraw.DevInfo, erro
+ 	t.Helper()
+ 	prev := findDevice
+ 	findDevice = fn
+-	t.Cleanup(func() { findDevice = prev })
++	// Keep the descriptor scan off the real sysfs in these tests.
++	prevV5 := findV5
++	findV5 = func() ([]hidraw.DevInfo, error) { return nil, nil }
++	t.Cleanup(func() { findDevice = prev; findV5 = prevV5 })
+ }
+ 
+ func TestPresentFalseWhenNoDeviceFound(t *testing.T) {
