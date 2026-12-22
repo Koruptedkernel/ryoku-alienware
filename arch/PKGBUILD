@@ -1,0 +1,66 @@
+# Arch counterpart of nixos/alienware.nix: alienwarectl built from upstream
+# (chr0nzz/omarchy-alienware, MIT) with this repo's patches, plus the
+# lighting-restore user service. Build from this folder: makepkg -si
+pkgname=alienwarectl-ryoku
+_upname=omarchy-alienware
+pkgver=0.3.7
+pkgrel=1
+pkgdesc='Alienware fan, thermal, power and RGB control daemon, with ryoku-alienware patches (APIv5 keyboard discovery, kbd effect)'
+arch=('x86_64')
+url='https://github.com/Koruptedkernel/ryoku-alienware'
+license=('MIT')
+depends=('dbus' 'polkit' 'python' 'glib2')
+makedepends=('go')
+optdepends=('nvidia-utils: GPU power telemetry through nvidia-smi')
+provides=('alienwarectl')
+conflicts=('alienwarectl' 'omarchy-alienware' 'omarchy-alienware-bin')
+options=('!lto' '!debug')
+install=alienwarectl-ryoku.install
+source=("${_upname}-${pkgver}.tar.gz::https://github.com/chr0nzz/${_upname}/archive/refs/tags/v${pkgver}.tar.gz"
+        'alienware-lighting-restore.service')
+sha256sums=('5bff0ab149475c19a281d4a2fc5ef867c52c91e22dbf42ece50f007f303b7cdb'
+            'SKIP')
+# The patches and the restore script are read from this repo (one copy, shared
+# with nixos/alienware.nix; Ryoku plugins may not contain symlinks).
+_repo="${startdir}/.."
+
+
+prepare() {
+  cd "${_upname}-${pkgver}"
+  patch -Np1 -i "${_repo}/nixos/patches/kbd-effect.patch"
+  patch -Np1 -i "${_repo}/nixos/patches/kbd-discover-v5.patch"
+  cd helper
+  export GOPATH="${srcdir}/gopath"
+  export GOFLAGS="-modcacherw"
+  go mod download
+}
+
+build() {
+  cd "${_upname}-${pkgver}/helper"
+  export GOPATH="${srcdir}/gopath"
+  export CGO_ENABLED=0
+  export GOFLAGS="-trimpath -mod=readonly -modcacherw"
+  go build -ldflags "-s -w -X github.com/chr0nzz/omarchy-alienware/helper/internal/cli.Version=${pkgver}" \
+    -o "${srcdir}/alienwarectl" ./cmd/alienwarectl
+}
+
+check() {
+  cd "${_upname}-${pkgver}/helper"
+  export GOPATH="${srcdir}/gopath"
+  go test ./...
+}
+
+package() {
+  cd "${_upname}-${pkgver}"
+  install -Dm755 "${srcdir}/alienwarectl" "${pkgdir}/usr/bin/alienwarectl"
+  install -Dm644 packaging/systemd/alienwarectl.service "${pkgdir}/usr/lib/systemd/system/alienwarectl.service"
+  install -Dm644 packaging/dbus/org.xyzlab.Alienware1.conf "${pkgdir}/usr/share/dbus-1/system.d/org.xyzlab.Alienware1.conf"
+  install -Dm644 packaging/dbus/org.xyzlab.Alienware1.service "${pkgdir}/usr/share/dbus-1/system-services/org.xyzlab.Alienware1.service"
+  install -Dm644 packaging/polkit/org.xyzlab.alienware.policy "${pkgdir}/usr/share/polkit-1/actions/org.xyzlab.alienware.policy"
+  install -Dm644 packaging/polkit/49-alienware.rules "${pkgdir}/usr/share/polkit-1/rules.d/49-alienware.rules"
+  install -Dm644 packaging/udev/71-alienware-aw-elc.rules "${pkgdir}/usr/lib/udev/rules.d/71-alienware-aw-elc.rules"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+  install -Dm755 "${_repo}/bin/alienware-lighting-restore" "${pkgdir}/usr/bin/alienware-lighting-restore"
+  install -Dm644 "${srcdir}/alienware-lighting-restore.service" "${pkgdir}/usr/lib/systemd/user/alienware-lighting-restore.service"
+}

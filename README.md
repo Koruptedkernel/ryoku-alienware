@@ -38,7 +38,9 @@ driving [`alienwarectl`](https://github.com/chr0nzz/omarchy-alienware).
 ## Needs
 
 `alienwarectl` installed with its daemon, D-Bus, polkit and udev files (on
-NixOS: a module packaging omarchy-alienware; on Arch: `omarchy-alienware-bin`).
+NixOS: this repo's module; on Arch: this repo's `arch/PKGBUILD`, which adds the
+same patches; `omarchy-alienware-bin` also works but lacks keyboard discovery
+for models other than the x15 R2 and `kbd effect`).
 
 Settings (Ryoku Settings > Apps > Add-ons): refresh interval, show power,
 lighting colour list.
@@ -61,8 +63,22 @@ lighting colour list.
   inputs.ryoku-alienware.nixosModules.default
   ```
 
+- `arch/PKGBUILD`: the same for Arch: `alienwarectl-ryoku` builds upstream
+  v0.3.7 with the patches from `nixos/patches/` and installs the daemon files
+  plus the `alienware-lighting-restore` user service. Build it from a checkout
+  (it reads the patches and `bin/alienware-lighting-restore` from the repo):
+
+  ```sh
+  cd arch && makepkg -si
+  sudo systemctl enable --now alienwarectl.service
+  systemctl --user enable --now alienware-lighting-restore.service
+  ```
+
 Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
-on NixOS, Orpheus bar style.
+on NixOS, Orpheus bar style. The Arch package is tested on an Alienware x14
+(BIOS 1.30.0, AW-ELC 187c:0550, keyboard 0d62:3740 found by the discovery
+patch) with Ryoku 2.0.6 on Arch; that model offers no thermal profiles or fan
+boost, and its keyboard map is not probed yet.
 
 ## Lighting after reboot and resume
 

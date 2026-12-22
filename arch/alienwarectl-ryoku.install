@@ -1,0 +1,20 @@
+post_install() {
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+  cat <<'MSG'
+Enable the daemon, then (as your user) the lighting restore service:
+  sudo systemctl enable --now alienwarectl.service
+  systemctl --user enable --now alienware-lighting-restore.service
+MSG
+}
+
+post_upgrade() {
+  systemctl daemon-reload
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
+  echo 'Restart the daemon to load the new binary: sudo systemctl restart alienwarectl.service'
+}
+
+pre_remove() {
+  systemctl disable --now alienwarectl.service >/dev/null 2>&1 || true
+}

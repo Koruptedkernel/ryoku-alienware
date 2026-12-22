@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore Alienware keyboard and chassis lighting after login and resume
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/alienware-lighting-restore --watch
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target
