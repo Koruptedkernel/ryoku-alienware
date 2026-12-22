@@ -17,8 +17,10 @@ conflicts=('alienwarectl' 'omarchy-alienware' 'omarchy-alienware-bin')
 options=('!lto' '!debug')
 install=alienwarectl-ryoku.install
 source=("${_upname}-${pkgver}.tar.gz::https://github.com/chr0nzz/${_upname}/archive/refs/tags/v${pkgver}.tar.gz"
-        'alienware-lighting-restore.service')
+        'alienware-lighting-restore.service'
+        'alienware-kbd-rainbow@.service')
 sha256sums=('5bff0ab149475c19a281d4a2fc5ef867c52c91e22dbf42ece50f007f303b7cdb'
+            'SKIP'
             'SKIP')
 # The patches and the restore script are read from this repo (one copy, shared
 # with nixos/alienware.nix; Ryoku plugins may not contain symlinks).
@@ -63,4 +65,6 @@ package() {
 
   install -Dm755 "${_repo}/bin/alienware-lighting-restore" "${pkgdir}/usr/bin/alienware-lighting-restore"
   install -Dm644 "${srcdir}/alienware-lighting-restore.service" "${pkgdir}/usr/lib/systemd/user/alienware-lighting-restore.service"
+  install -Dm755 "${_repo}/bin/alienware-kbd-rainbow" "${pkgdir}/usr/bin/alienware-kbd-rainbow"
+  install -Dm644 "${srcdir}/alienware-kbd-rainbow@.service" "${pkgdir}/usr/lib/systemd/user/alienware-kbd-rainbow@.service"
 }

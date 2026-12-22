@@ -1,0 +1,9 @@
+[Unit]
+Description=Alienware keyboard rainbow (%i)
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/alienware-kbd-rainbow %i
+Restart=on-failure
+RestartSec=5
+Nice=10
