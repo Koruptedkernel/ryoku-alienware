@@ -176,11 +176,16 @@ def hid_devices():
         nm = re.search(r"HID_NAME=(.*)", uevent)
         desc = read(os.path.join(dev, "report_descriptor"), binary=True) or b""
         items = decode_descriptor(desc)
-        v5 = vid == "0d62" and any(it["kind"] == "feature" and it["report"] == "0xcc"
-                                   and int(it["page"], 16) >= 0xFF00 for it in items)
+        # APIv5 = Darfon + 0xcc vendor feature of 63 bytes (64 with the ID). The
+        # Alienware x14's Darfon (0d62:3740) has a 7-byte 0xcc feature and is no
+        # lighting controller: its backlight is an AW-ELC zone.
+        cc = [it for it in items if it["kind"] == "feature" and it["report"] == "0xcc"
+              and int(it["page"], 16) >= 0xFF00]
+        v5 = vid == "0d62" and any(it["count"] >= 63 for it in cc)
+        short_cc = vid == "0d62" and bool(cc) and not v5
         out.append({"node": "/dev/" + name, "vid": vid, "pid": pid, "name": nm.group(1) if nm else "",
                     "descriptor": desc.hex(), "vendorItems": [it for it in items if int(it["page"], 16) >= 0xFF00],
-                    "alienfxV5Keyboard": v5})
+                    "alienfxV5Keyboard": v5, "shortCC": short_cc})
     return out
 
 
@@ -196,7 +201,9 @@ def detect(profile):
     profile.setdefault("hid", devs)
     for d in devs:
         role = "per-key keyboard (AlienFX APIv5)" if d["alienfxV5Keyboard"] else (
-            "chassis lighting (AW-ELC)" if d["vid"] == "187c" else "Darfon keyboard, no APIv5 lighting interface")
+            "chassis lighting (AW-ELC)" if d["vid"] == "187c" else
+            "Darfon keyboard, 0xcc report too short for APIv5: backlight is likely an AW-ELC zone (see x14)"
+            if d.get("shortCC") else "Darfon keyboard, no APIv5 lighting interface")
         say("  %s %s:%s %-28s %s" % (d["node"], d["vid"], d["pid"], d["name"][:28], role))
     if not devs:
         say("  no Darfon (0d62) or Alienware (187c) HID devices found")

@@ -80,9 +80,11 @@ lighting colour list.
 
 Tested on an Alienware m18 R2 (BIOS 1.25.0, AW-ELC 187c:0551) with Ryoku 2.0.2
 on NixOS, Orpheus bar style. The Arch package is tested on an Alienware x14
-(BIOS 1.30.0, AW-ELC 187c:0550, keyboard 0d62:3740 found by the discovery
-patch) with Ryoku 2.0.6 on Arch; that model offers no thermal profiles or fan
-boost, and its keyboard map is not probed yet.
+(BIOS 1.30.0, AW-ELC 187c:0550) with Ryoku 2.0.6 on Arch. That model offers no thermal profiles or fan
+boost (the card hides those rows), and its keyboard is not per-key: the
+backlight is one AW-ELC zone (2) beside the power button (0) and lid logo (1),
+which `elc-model-regions.patch` gives alienwarectl as the `keyboard` region.
+Its Darfon device (0d62:3740) is only the keyboard's input side.
 
 ## Lighting after reboot and resume
 
@@ -99,4 +101,4 @@ Run `alienware-lighting-restore` by hand to replay once.
 
 `tools/alienware-lighting-probe` discovers and maps an Alienware laptop's keyboard lighting
 and tests its firmware effects, then writes a profile under `profiles/`. Known profiles:
-x15 R2 (upstream), m18 R2. See [CONTRIBUTING.md](CONTRIBUTING.md) to add yours.
+x15 R2 (upstream), m18 R2, x14 (zoned keyboard on the AW-ELC). See [CONTRIBUTING.md](CONTRIBUTING.md) to add yours.

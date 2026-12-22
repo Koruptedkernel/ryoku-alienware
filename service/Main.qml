@@ -33,6 +33,10 @@ Item {
     readonly property var temps: svc.ok && svc.status.temps ? svc.status.temps : ({})
     readonly property var fans: svc.ok && svc.status.fans ? svc.status.fans : []
     readonly property var profile: svc.ok && svc.status.profile ? svc.status.profile : ({ current: "", choices: [] })
+    // Thermal modes and fan boost need alienware_wmi's platform profile and
+    // hwmon; some models (Alienware x14) have neither, so the card hides them.
+    readonly property bool profilesAvailable: (svc.profile.choices || []).length > 0
+    readonly property bool boostAvailable: svc.ok && (svc.status.hwmon || "") !== ""
     readonly property var turbo: svc.ok && svc.status.turbo ? svc.status.turbo : ({ available: false, enabled: false })
     readonly property var power: svc.ok && svc.status.power ? svc.status.power : ({ available: false, constraints: [] })
     readonly property var gpu: svc.ok && svc.status.gpu ? svc.status.gpu : ({ available: false, asleep: false })

@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "method": "tools/alienware-lighting-probe",
+  "contributor": "Korupted",
+  "model": "Alienware x14",
+  "boardName": "0T9XYP",
+  "bios": "1.30.0",
+  "date": "2026-12-21",
+  "hid": [
+    {
+      "node": "/dev/hidraw0",
+      "vid": "0d62",
+      "pid": "3740",
+      "name": "HID 0d62:3740",
+      "descriptor": "05010906a1018501050719e029e7150025017501950881020508190129037501950391027505950191010507190029ff150025ff7508951d8100c0050c0901a101850216000026ff3f1a00002aff03751095018100c00501090ca10185031500250109c695017501810675078103c00689ff09cca10185cc150026ff00750809049507b102c0",
+      "vendorItems": [
+        {
+          "page": "0xff89",
+          "report": "0xcc",
+          "kind": "feature",
+          "count": 7
+        }
+      ],
+      "alienfxV5Keyboard": true
+    },
+    {
+      "node": "/dev/hidraw1",
+      "vid": "187c",
+      "pid": "0550",
+      "name": "Alienware AW-ELC",
+      "descriptor": "0600ff0901a101150026ff00750895210901810009019100c0",
+      "vendorItems": [
+        {
+          "page": "0xff00",
+          "report": "0x00",
+          "kind": "input",
+          "count": 33
+        },
+        {
+          "page": "0xff00",
+          "report": "0x00",
+          "kind": "output",
+          "count": 33
+        }
+      ],
+      "alienfxV5Keyboard": false
+    }
+  ],
+  "platform": {
+    "profiles": [],
+    "hwmon": [
+      "dell_smm"
+    ],
+    "note": "No ACPI platform profile and no alienware_wmi hwmon: no thermal modes, fan boost or fan RPM. dell_smm hwmon only."
+  },
+  "keyboard": {
+    "vid": "0d62",
+    "pid": "3740",
+    "protocol": "none",
+    "descriptor": "05010906a1018501050719e029e7150025017501950881020508190129037501950391027505950191010507190029ff150025ff7508951d8100c0050c0901a101850216000026ff3f1a00002aff03751095018100c00501090ca10185031500250109c695017501810675078103c00689ff09cca10185cc150026ff00750809049507b102c0",
+    "keyCount": 136,
+    "note": "Darfon 0d62:3740 has a 0xcc vendor feature of only 7 bytes and ignores AlienFX APIv5 frames; it is the keyboard input device, not the lighting controller. The backlight is a single AW-ELC zone (2)."
+  },
+  "chassis": {
+    "vid": "187c",
+    "pid": "0550",
+    "regions": [
+      "power",
+      "logo",
+      "keyboard"
+    ],
+    "zones": {
+      "0": "power button",
+      "1": "lid logo",
+      "2": "keyboard (single zone, whole keyboard)"
+    },
+    "note": "Zones 3-7 lit nothing visible; no ring (8-23). Mapped by hand 2026-12-21; alienwarectl uses this via elc-model-regions.patch."
+  }
+}

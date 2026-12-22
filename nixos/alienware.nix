@@ -41,7 +41,13 @@ let
     # kbd-discover-v5: find any Darfon AlienFX APIv5 keyboard by its report
     # descriptor (vendor page + feature report 0xcc), as alien-tools does,
     # instead of only the x15 R2's 0d62:babc (the m18 R2 is 0d62:aab1).
-    patches = [ ./patches/kbd-effect.patch ./patches/kbd-discover-v5.patch ];
+    # It requires the 64-byte report: the x14's Darfon (0d62:3740) has a
+    # 7-byte 0xcc feature and ignores APIv5 frames.
+    #
+    # elc-model-regions: AW-ELC zone table per model (DMI product name). The
+    # Alienware x14's keyboard is one AW-ELC zone (2), not a Darfon APIv5
+    # keyboard; it has power 0 and logo 1 and no ring.
+    patches = [ ./patches/kbd-effect.patch ./patches/kbd-discover-v5.patch ./patches/elc-model-regions.patch ];
 
 
     postInstall = ''

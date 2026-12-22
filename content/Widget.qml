@@ -181,7 +181,7 @@ Item {
 
         // ---- thermal profile ----
         Column {
-            visible: root.svc !== null && root.svc.ok
+            visible: root.svc !== null && root.svc.ok && root.svc.profilesAvailable
             width: root.cw
             spacing: 6 * root.s
             Head { label: "Thermal mode" }
@@ -203,7 +203,7 @@ Item {
 
         // ---- fans ----
         Column {
-            visible: root.svc !== null && root.svc.ok && root.svc.fans.length > 0
+            visible: root.svc !== null && root.svc.ok && root.svc.fans.length > 0 && root.svc.boostAvailable
             width: root.cw
             spacing: 6 * root.s
             Head { label: "Fan boost" }
