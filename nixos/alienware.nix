@@ -46,7 +46,8 @@ let
     #
     # elc-model-regions: AW-ELC zone table per model (DMI product name). The
     # Alienware x14's keyboard is one AW-ELC zone (2), not a Darfon APIv5
-    # keyboard; it has power 0 and logo 1 and no ring.
+    # keyboard; it has power 0 and logo 1 and no ring. The m18 R2's lid logo is
+    # zone 2 (power and ring as the x15 R2).
     #
     # dell-smm-fallback: without the alienware_wmi hwmon (x14), read CPU/GPU
     # temperatures and fan RPM from dell_smm_hwmon by label (read only).
